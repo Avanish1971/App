@@ -107,7 +107,7 @@ export function AttendanceRoster({
       {/* Top Header with Add Employee & Export */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
-          <h3 className="font-bold text-slate-900 text-base">à¤¦à¥ˆà¤¨à¤¿à¤• à¤‰à¤ªà¤¸à¥à¤¥à¤¿à¤¤à¤¿ à¤°à¤œà¤¿à¤¸à¥à¤Ÿà¤° (Daily Attendance Roster)</h3>
+          <h3 className="font-bold text-slate-900 text-base">द�^नि�. �?पस्थिति र�oिस्�Yर (Daily Attendance Roster)</h3>
           <p className="text-xs text-slate-500">
             Real-time verification with WFO (Office) Geofencing & Field Staff Client Attendance
           </p>
@@ -146,9 +146,9 @@ export function AttendanceRoster({
             onChange={(e) => setSelectedWorkType(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-cyan-600 font-semibold focus:outline-none focus:border-indigo-500"
           >
-            <option value="ALL">All Work Types (à¤¸à¤­à¥€)</option>
-            <option value="IN_OFFICE">ðŸ¢ WFO â€“ Office se kaam (à¤‘à¤«à¤¿à¤¸ à¤®à¥‡à¤‚)</option>
-            <option value="FIELD_WORK">ðŸš— Field Work Only (à¤«à¥€à¤²à¥à¤¡ à¤®à¥‡à¤‚)</option>
+            <option value="ALL">All Work Types (सभ�?)</option>
+            <option value="IN_OFFICE">�Y�� WFO �?" Office se kaam (�'फिस म�?�,)</option>
+            <option value="FIELD_WORK">�Ys- Field Work Only (फ�?ल्ड म�?�,)</option>
           </select>
         </div>
 
@@ -192,9 +192,9 @@ export function AttendanceRoster({
             onChange={(e) => setSelectedAccountStatus(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
           >
-            <option value="ALL">All Accounts (à¤¸à¤­à¥€ à¤†à¤ˆà¤¡à¥€)</option>
-            <option value="ACTIVE">âœ“ Active Only (à¤¸à¤•à¥à¤°à¤¿à¤¯)</option>
-            <option value="INACTIVE">ðŸš« Deactivated (à¤•à¤‚à¤ªà¤¨à¥€ à¤›à¥‹à¤¡à¤¼ à¤šà¥à¤•à¥‡)</option>
+            <option value="ALL">All Accounts (सभ�? �?�^ड�?)</option>
+            <option value="ACTIVE">�o" Active Only (स�.्रिय)</option>
+            <option value="INACTIVE">�Ys� Deactivated (�.�,पन�? �>�<ड़ �sु�.�?)</option>
           </select>
         </div>
       </div>
@@ -205,7 +205,7 @@ export function AttendanceRoster({
           <thead>
             <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
               <th className="py-3 px-4">Employee</th>
-              <th className="py-3 px-4">Work Type (à¤ªà¥à¤°à¤•à¤¾à¤°)</th>
+              <th className="py-3 px-4">Work Type (प्र�.ार)</th>
               <th className="py-3 px-4">Department & Base</th>
               <th className="py-3 px-4">Status & Details</th>
               <th className="py-3 px-4">Check-In</th>

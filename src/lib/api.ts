@@ -1,4 +1,4 @@
-﻿import { registerEmployeeAvatars } from '../components/admin/Avatar';
+import { registerEmployeeAvatars } from '../components/admin/Avatar';
 // Central place for every call to the backend (server/ folder â€” Express + MongoDB).
 // Change VITE_API_URL in your .env file if the backend runs somewhere other than localhost:5000.
 
@@ -364,3 +364,12 @@ export const getMySalarySlipLinkApi = async (slipId: string) => {
 export const fetchMySalarySlipBlob = (slipId: string) => fetchProtectedBlob(`/api/me/salary-slips/${slipId}/file`);
 
 
+
+export const markManualAttendanceApi = (
+  employeeId: string,
+  payload: { reason: string; date: string; checkInTime: string; checkOutTime?: string }
+) =>
+  request<AttendanceRecord>(`/api/attendance/${employeeId}/manual`, {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });

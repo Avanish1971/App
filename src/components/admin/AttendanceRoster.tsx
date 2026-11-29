@@ -1,3 +1,5 @@
+import { ManualAttendanceModal } from './ManualAttendanceModal';
+import { downloadCSV } from '../../utils/csv';
 import { useState } from 'react';
 import { DEPARTMENTS } from '../../data/departments';
 import { Avatar } from './Avatar';
@@ -47,6 +49,7 @@ export function AttendanceRoster({
   const [exported, setExported] = useState(false);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState<Employee | null>(null);
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
+  const [manualEmp, setManualEmp] = useState<Employee | null>(null);
 
   // Naye department list + purane employees ke wo department jo list me nahi hain
   const departments = [
@@ -78,7 +81,23 @@ export function AttendanceRoster({
     return matchesSearch && matchesDept && matchesWorkType && matchesStatus && matchesAccountStatus;
   });
 
-  const handleExportCSV = () => {
+    const handleExportCSV = () => {
+    const headers = ['Emp ID', 'Full Name', 'Department', 'Designation', 'Work Type', 'Status', 'Check In', 'Check Out', 'Working Mins'];
+    const rows = filtered.map((emp) => {
+      const rec = attendanceRecords.find((a) => a.employeeId === emp.id);
+      return [
+        emp.empId,
+        emp.fullName,
+        emp.department,
+        emp.designation,
+        emp.workType || 'IN_OFFICE',
+        rec?.status || 'ABSENT',
+        rec?.checkInTime || '--:--',
+        rec?.checkOutTime || '--:--',
+        rec?.workingMinutes || 0,
+      ];
+    });
+    downloadCSV(`Attendance_Roster_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
     setExported(true);
     setTimeout(() => setExported(false), 2000);
   };
@@ -88,7 +107,7 @@ export function AttendanceRoster({
       {/* Top Header with Add Employee & Export */}
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
         <div>
-          <h3 className="font-bold text-slate-900 text-base">दैनिक उपस्थिति रजिस्टर (Daily Attendance Roster)</h3>
+          <h3 className="font-bold text-slate-900 text-base">à¤¦à¥ˆà¤¨à¤¿à¤• à¤‰à¤ªà¤¸à¥à¤¥à¤¿à¤¤à¤¿ à¤°à¤œà¤¿à¤¸à¥à¤Ÿà¤° (Daily Attendance Roster)</h3>
           <p className="text-xs text-slate-500">
             Real-time verification with WFO (Office) Geofencing & Field Staff Client Attendance
           </p>
@@ -127,9 +146,9 @@ export function AttendanceRoster({
             onChange={(e) => setSelectedWorkType(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-cyan-600 font-semibold focus:outline-none focus:border-indigo-500"
           >
-            <option value="ALL">All Work Types (सभी)</option>
-            <option value="IN_OFFICE">🏢 WFO – Office se kaam (ऑफिस में)</option>
-            <option value="FIELD_WORK">🚗 Field Work Only (फील्ड में)</option>
+            <option value="ALL">All Work Types (à¤¸à¤­à¥€)</option>
+            <option value="IN_OFFICE">ðŸ¢ WFO â€“ Office se kaam (à¤‘à¤«à¤¿à¤¸ à¤®à¥‡à¤‚)</option>
+            <option value="FIELD_WORK">ðŸš— Field Work Only (à¤«à¥€à¤²à¥à¤¡ à¤®à¥‡à¤‚)</option>
           </select>
         </div>
 
@@ -173,9 +192,9 @@ export function AttendanceRoster({
             onChange={(e) => setSelectedAccountStatus(e.target.value as any)}
             className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
           >
-            <option value="ALL">All Accounts (सभी आईडी)</option>
-            <option value="ACTIVE">✓ Active Only (सक्रिय)</option>
-            <option value="INACTIVE">🚫 Deactivated (कंपनी छोड़ चुके)</option>
+            <option value="ALL">All Accounts (à¤¸à¤­à¥€ à¤†à¤ˆà¤¡à¥€)</option>
+            <option value="ACTIVE">âœ“ Active Only (à¤¸à¤•à¥à¤°à¤¿à¤¯)</option>
+            <option value="INACTIVE">ðŸš« Deactivated (à¤•à¤‚à¤ªà¤¨à¥€ à¤›à¥‹à¤¡à¤¼ à¤šà¥à¤•à¥‡)</option>
           </select>
         </div>
       </div>
@@ -186,7 +205,7 @@ export function AttendanceRoster({
           <thead>
             <tr className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
               <th className="py-3 px-4">Employee</th>
-              <th className="py-3 px-4">Work Type (प्रकार)</th>
+              <th className="py-3 px-4">Work Type (à¤ªà¥à¤°à¤•à¤¾à¤°)</th>
               <th className="py-3 px-4">Department & Base</th>
               <th className="py-3 px-4">Status & Details</th>
               <th className="py-3 px-4">Check-In</th>
@@ -340,9 +359,26 @@ export function AttendanceRoster({
                       )}
                     </td>
 
-                    {/* App Access / ID Deactivate Action (User Request) */}
-                    
-                    {/* Audit Action */}
+                                        {/* Manual Present & Actions */}
+                    <td className="py-3 px-4">
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setManualEmp(emp)}
+                          className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold transition"
+                          title="Admin Manual Present Lagaye"
+                        >
+                          + Manual Present
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onViewEmployeeAudit?.(emp)}
+                          className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium transition"
+                        >
+                          Logs
+                        </button>
+                      </div>
+                    </td>
                     
                   </tr>
                 );
@@ -351,6 +387,14 @@ export function AttendanceRoster({
           </tbody>
         </table>
       </div>
+
+            {manualEmp && (
+        <ManualAttendanceModal
+          employee={manualEmp}
+          onClose={() => setManualEmp(null)}
+          onSaved={() => setManualEmp(null)}
+        />
+      )}
 
       {/* Deactivate / Reactivate Employee Modal */}
       {employeeToDeactivate && (

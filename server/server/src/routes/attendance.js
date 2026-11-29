@@ -143,4 +143,54 @@ router.post('/:employeeId/location-ping', async (req, res) => {
   }
 });
 
+router.post('/:employeeId/manual', async (req, res) => {
+  try {
+    const { reason, date, checkInTime, checkOutTime } = req.body || {};
+    if (!reason || !String(reason).trim()) {
+      return res.status(400).json({ error: 'Manual present ka karan (reason) likhna zaroori hai' });
+    }
+    const targetDate = date || todayIST();
+    const { runUnscoped } = require('../utils/tenant');
+    const emp = await runUnscoped(() => Employee.findOne({ id: req.params.employeeId }));
+    if (!emp) return res.status(404).json({ error: 'Employee nahi mila' });
+
+    const update = {
+      tenantId: emp.tenantId || req.tenantId,
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      date: targetDate,
+      status: 'PRESENT',
+      checkInTime: checkInTime || '09:30 AM',
+      ...(checkOutTime ? { checkOutTime } : {}),
+      verification: 'Admin ne lagayi',
+      manualReason: String(reason).trim(),
+      markedByAdmin: true,
+    };
+
+    const record = await AttendanceRecord.findOneAndUpdate(
+      { employeeId: emp.id, date: targetDate },
+      update,
+      { new: true, upsert: true }
+    );
+
+    try {
+      const AuditLogEntry = require('../models/AuditLogEntry');
+      await AuditLogEntry.create({
+        tenantId: emp.tenantId || req.tenantId,
+        id: 'audit-' + Date.now(),
+        timestamp: new Date().toISOString(),
+        actor: 'Admin',
+        action: 'MANUAL_ATTENDANCE',
+        target: `${emp.fullName} (${targetDate})`,
+        details: `Admin ne manual PRESENT lagayi (${checkInTime || '09:30 AM'}). Karan: ${String(reason).trim()}`,
+      });
+    } catch (_) {}
+
+    broadcastAdmin('attendance', { record: record.toObject() });
+    res.json(record);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;

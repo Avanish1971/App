@@ -1,5 +1,5 @@
 import { registerEmployeeAvatars } from '../components/admin/Avatar';
-// Central place for every call to the backend (server/ folder â€” Express + MongoDB).
+// Central place for every call to the backend (server/ folder ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â Express + MongoDB).
 // Change VITE_API_URL in your .env file if the backend runs somewhere other than localhost:5000.
 
 import {
@@ -34,7 +34,7 @@ export const BASE_URL =
 
 async function request<T>(path: string, options?: RequestInit, withAuth = true): Promise<T> {
   const token = withAuth ? getToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const _base = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev'; const res = await fetch(` ${_base}${path} `, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -101,7 +101,7 @@ export const getShifts = () => request<Shift[]>('/api/shifts');
 // ---- Attendance ----
 export const getAttendance = (date?: string) =>
   request<AttendanceRecord[]>(`/api/attendance${date ? `?date=${date}` : ''}`);
-// Ek mahine (YYYY-MM) ke saare employees ke records â€” monthly report ke liye
+// Ek mahine (YYYY-MM) ke saare employees ke records ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Â monthly report ke liye
 export const getAttendanceMonthApi = (month: string) =>
   request<AttendanceRecord[]>(`/api/attendance/monthly/${month}`);
 // Ek employee ki poori attendance history
@@ -347,7 +347,7 @@ export const getMySalarySlipsApi = () => request<SalarySlip[]>('/api/me/salary-s
 // Token ke saath file laao (blob)
 export async function fetchProtectedBlob(path: string): Promise<Blob> {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const _base = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev'; const res = await fetch(` ${_base}${path} `, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'File nahi mil paayi');

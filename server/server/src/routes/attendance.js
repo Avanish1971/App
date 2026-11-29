@@ -154,8 +154,10 @@ router.post('/:employeeId/manual', async (req, res) => {
     const emp = await runUnscoped(() => Employee.findOne({ id: req.params.employeeId }));
     if (!emp) return res.status(404).json({ error: 'Employee nahi mila' });
 
+    const compId = emp.companyId || req.companyId || 'cmp_default';
     const update = {
-      tenantId: emp.tenantId || req.tenantId,
+      companyId: compId,
+      tenantId: emp.tenantId || req.tenantId || compId,
       employeeId: emp.id,
       employeeName: emp.fullName,
       date: targetDate,
@@ -167,23 +169,33 @@ router.post('/:employeeId/manual', async (req, res) => {
       markedByAdmin: true,
     };
 
-    const record = await AttendanceRecord.findOneAndUpdate(
-      { employeeId: emp.id, date: targetDate },
-      update,
-      { new: true, upsert: true }
+    const record = await runUnscoped(() =>
+      AttendanceRecord.findOneAndUpdate(
+        { companyId: compId, employeeId: emp.id, date: targetDate },
+        {
+          $set: update,
+          $setOnInsert: {
+            id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          },
+        },
+        { new: true, upsert: true }
+      )
     );
 
     try {
       const AuditLogEntry = require('../models/AuditLogEntry');
-      await AuditLogEntry.create({
-        tenantId: emp.tenantId || req.tenantId,
-        id: 'audit-' + Date.now(),
-        timestamp: new Date().toISOString(),
-        actor: 'Admin',
-        action: 'MANUAL_ATTENDANCE',
-        target: `${emp.fullName} (${targetDate})`,
-        details: `Admin ne manual PRESENT lagayi (${checkInTime || '09:30 AM'}). Karan: ${String(reason).trim()}`,
-      });
+      await runUnscoped(() =>
+        AuditLogEntry.create({
+          companyId: compId,
+          tenantId: emp.tenantId || req.tenantId || compId,
+          id: 'audit-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+          timestamp: new Date().toISOString(),
+          actor: 'Admin',
+          action: 'MANUAL_ATTENDANCE',
+          target: `${emp.fullName} (${targetDate})`,
+          details: `Admin ne manual PRESENT lagayi (${checkInTime || '09:30 AM'}). Karan: ${String(reason).trim()}`,
+        })
+      );
     } catch (_) {}
 
     broadcastAdmin('attendance', { record: record.toObject() });

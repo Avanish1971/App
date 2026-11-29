@@ -13,3 +13,5 @@ coverage/
 server/server/.env
 server/server/.env.*
 start-ngrok.cjs
+
+deploy.ps1

@@ -1,5 +1,3 @@
-import { ManualAttendanceModal } from './ManualAttendanceModal';
-import { downloadCSV } from '../../utils/csv';
 import { useState } from 'react';
 import { DEPARTMENTS } from '../../data/departments';
 import { Avatar } from './Avatar';
@@ -7,6 +5,8 @@ import { OutingBadge } from './OutingBadge';
 import { Employee, AttendanceRecord, Office, Shift } from '../../types';
 import { DeactivateEmployeeModal } from './DeactivateEmployeeModal';
 import { DeleteEmployeeModal } from './DeleteEmployeeModal';
+import { ManualAttendanceModal } from './ManualAttendanceModal';
+import { downloadCSV } from '../../utils/csv';
 import {
   Search,
   Download,
@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   UserX,
   UserCheck,
+  UserPlus,
   Trash2,
 } from 'lucide-react';
 
@@ -49,7 +50,7 @@ export function AttendanceRoster({
   const [exported, setExported] = useState(false);
   const [employeeToDeactivate, setEmployeeToDeactivate] = useState<Employee | null>(null);
   const [employeeToDelete, setEmployeeToDelete] = useState<Employee | null>(null);
-  const [manualEmp, setManualEmp] = useState<Employee | null>(null);
+  const [employeeForManual, setEmployeeForManual] = useState<Employee | null>(null);
 
   // Naye department list + purane employees ke wo department jo list me nahi hain
   const departments = [
@@ -81,25 +82,51 @@ export function AttendanceRoster({
     return matchesSearch && matchesDept && matchesWorkType && matchesStatus && matchesAccountStatus;
   });
 
-    const handleExportCSV = () => {
-    const headers = ['Emp ID', 'Full Name', 'Department', 'Designation', 'Work Type', 'Status', 'Check In', 'Check Out', 'Working Mins'];
+  // Jo employees abhi filter me dikh rahe hain unka daily attendance roster CSV me download hota hai
+  const handleExportCSV = async () => {
+    const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Kolkata' });
+    const header = [
+      'Date', 'Emp ID', 'Employee Name', 'Designation', 'Department', 'Work Type', 'Office / Branch', 'Shift',
+      'Status', 'Late', 'Check-In', 'Check-Out', 'Working Hours', 'Break (min)', 'Overtime (min)', 'Early Exit',
+      'Client Visit', 'Verification', 'Marked By', 'Manual Reason', 'Flag Reason', 'ID Status',
+    ];
     const rows = filtered.map((emp) => {
-      const rec = attendanceRecords.find((a) => a.employeeId === emp.id);
+      const record = attendanceRecords.find((a) => a.employeeId === emp.id);
+      const office = offices.find((o) => o.id === emp.officeId);
+      const shift = shifts.find((sh) => sh.id === (record?.shiftId || emp.shiftId));
+      const mins = record?.workingMinutes || 0;
       return [
+        record?.date || today,
         emp.empId,
         emp.fullName,
-        emp.department,
         emp.designation,
-        emp.workType || 'IN_OFFICE',
-        rec?.status || 'ABSENT',
-        rec?.checkInTime || '--:--',
-        rec?.checkOutTime || '--:--',
-        rec?.workingMinutes || 0,
+        emp.department,
+        (emp.workType || 'IN_OFFICE') === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)',
+        office?.name || emp.branch,
+        shift ? `${shift.name} (${shift.startTime} - ${shift.endTime})` : '',
+        record?.status || 'SCHEDULED',
+        record?.isLate ? 'Yes' : 'No',
+        record?.checkInTime || '',
+        record?.checkOutTime || '',
+        `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, '0')}m`,
+        record?.breakMinutes || 0,
+        record?.overtimeMinutes || 0,
+        record?.isEarlyExit ? 'Yes' : 'No',
+        record?.clientVisit ? `${record.clientVisit.clientName} - ${record.clientVisit.clientLocation}` : '',
+        record?.verificationStatus || '',
+        record?.source === 'ADMIN' && record.manualReason ? 'Verified by Admin' : record ? 'Auto / App' : '',
+        record?.manualReason || '',
+        record?.flagReason || '',
+        emp.status === 'INACTIVE' ? 'Inactive' : 'Active',
       ];
     });
-    downloadCSV(`Attendance_Roster_${new Date().toISOString().slice(0, 10)}.csv`, headers, rows);
-    setExported(true);
-    setTimeout(() => setExported(false), 2000);
+    try {
+      await downloadCSV(`Daily_Attendance_Roster_${today}.csv`, header, rows);
+      setExported(true);
+      setTimeout(() => setExported(false), 2000);
+    } catch {
+      alert('CSV download nahi ho paayi, dobara try karo');
+    }
   };
 
   return (
@@ -147,8 +174,8 @@ export function AttendanceRoster({
             className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-cyan-600 font-semibold focus:outline-none focus:border-indigo-500"
           >
             <option value="ALL">All Work Types (सभी)</option>
-            <option value="IN_OFFICE">🏢 WFO — Office se kaam (ऑफिस में)</option>
-            <option value="FIELD_WORK">💼 Field Work Only (फील्ड में)</option>
+            <option value="IN_OFFICE">🏢 WFO – Office se kaam (ऑफिस में)</option>
+            <option value="FIELD_WORK">🚗 Field Work Only (फील्ड में)</option>
           </select>
         </div>
 
@@ -193,7 +220,7 @@ export function AttendanceRoster({
             className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-2 text-xs text-slate-800 focus:outline-none focus:border-indigo-500"
           >
             <option value="ALL">All Accounts (सभी आईडी)</option>
-            <option value="ACTIVE">✅ Active Only (सक्रिय)</option>
+            <option value="ACTIVE">✓ Active Only (सक्रिय)</option>
             <option value="INACTIVE">🚫 Deactivated (कंपनी छोड़ चुके)</option>
           </select>
         </div>
@@ -341,7 +368,15 @@ export function AttendanceRoster({
 
                     {/* Verification */}
                     <td className="py-3 px-4">
-                      {hasClientVisit ? (
+                      {record?.source === 'ADMIN' && record.manualReason ? (
+                        <span
+                          className="flex items-center gap-1 text-indigo-700 text-[11px] font-semibold"
+                          title={`Karan: ${record.manualReason}`}
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Verified by Admin</span>
+                        </span>
+                      ) : hasClientVisit ? (
                         <span className="flex items-center gap-1 text-cyan-600 text-[11px] font-medium" title="Client Site Geo-Verified">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Client GPS Verified</span>
@@ -351,34 +386,30 @@ export function AttendanceRoster({
                           <AlertTriangle className="w-3.5 h-3.5" />
                           <span>Review Req.</span>
                         </span>
+                      ) : !record?.checkInTime && status === 'SCHEDULED' ? (
+                        <span className="text-slate-400 text-[11px]">—</span>
                       ) : (
                         <span className="flex items-center gap-1 text-emerald-600 text-[11px] font-medium">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Office Geofence</span>
                         </span>
                       )}
+                      {!record?.checkInTime && status !== 'ON_LEAVE' && emp.status !== 'INACTIVE' && (
+                        <button
+                          type="button"
+                          onClick={() => setEmployeeForManual(emp)}
+                          title="Mobile kharab ho to admin manual present laga sakta hai"
+                          className="mt-1.5 flex items-center gap-1 px-2 py-1 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[10px] font-bold transition-colors"
+                        >
+                          <UserPlus className="w-3 h-3" />
+                          <span>Manual Present</span>
+                        </button>
+                      )}
                     </td>
 
-                                        {/* Manual Present & Actions */}
-                    <td className="py-3 px-4">
-                      <div className="flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setManualEmp(emp)}
-                          className="px-2.5 py-1 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-semibold transition"
-                          title="Admin Manual Present Lagaye"
-                        >
-                          + Manual Present
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => onViewEmployeeAudit?.(emp)}
-                          className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-medium transition"
-                        >
-                          Logs
-                        </button>
-                      </div>
-                    </td>
+                    {/* App Access / ID Deactivate Action (User Request) */}
+                    
+                    {/* Audit Action */}
                     
                   </tr>
                 );
@@ -388,13 +419,8 @@ export function AttendanceRoster({
         </table>
       </div>
 
-            {manualEmp && (
-        <ManualAttendanceModal
-          employee={manualEmp}
-          onClose={() => setManualEmp(null)}
-          onSaved={() => setManualEmp(null)}
-        />
-      )}
+      {/* Mobile kharab ho to admin manual present */}
+      {employeeForManual && <ManualAttendanceModal employee={employeeForManual} onClose={() => setEmployeeForManual(null)} />}
 
       {/* Deactivate / Reactivate Employee Modal */}
       {employeeToDeactivate && (

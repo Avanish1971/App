@@ -1,4 +1,4 @@
-// Server se live updates (Server-Sent Events). Ek role ke liye ek hi connection, sab screens share karti hain.
+// Server se live updates (fetch-based SSE stream taaki ngrok-skip-browser-warning header ja sake).
 import { useEffect, useRef, useState } from 'react';
 import { BASE_URL } from './api';
 import { getToken, Role } from './auth';
@@ -6,11 +6,10 @@ import { getToken, Role } from './auth';
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type LiveHandler = (event: string, data: any) => void;
 
-const SERVER_EVENTS = ['hello', 'attendance', 'message', 'message-sent', 'message-read', 'client-visit'];
-
 interface Connection {
-  es: EventSource;
+  abort: AbortController;
   handlers: Set<LiveHandler>;
+  isOnline: boolean;
 }
 const connections = new Map<Role, Connection>();
 
@@ -20,32 +19,69 @@ function open(role: Role): Connection | null {
   const token = getToken(role);
   if (!token) return null;
 
-  const es = new EventSource(`${BASE_URL}/api/events?token=${encodeURIComponent(token)}`);
-  const conn: Connection = { es, handlers: new Set() };
+  const abort = new AbortController();
+  const conn: Connection = { abort, handlers: new Set(), isOnline: false };
   const emit: LiveHandler = (ev, data) => conn.handlers.forEach((h) => h(ev, data));
 
-  SERVER_EVENTS.forEach((ev) =>
-    es.addEventListener(ev, (e) => {
-      try {
-        emit(ev, JSON.parse((e as MessageEvent).data));
-      } catch {
-        // kharab data ignore
-      }
-    })
-  );
   let first = true;
-  es.onopen = () => {
-    // Net toot kar wapas judne par: "reconnected" -> screens apna data dobara le leti hain
-    emit(first ? 'online' : 'reconnected', null);
-    first = false;
-  };
-  es.onerror = () => emit('offline', null);
+  const connect = async () => {
+    while (!abort.signal.aborted) {
+      try {
+        const res = await fetch(`${BASE_URL}/api/events?token=${encodeURIComponent(token)}`, {
+          headers: {
+            Accept: 'text/event-stream',
+            'ngrok-skip-browser-warning': 'true',
+          },
+          signal: abort.signal,
+        });
+        if (!res.ok || !res.body) throw new Error('Stream failed');
 
+        conn.isOnline = true;
+        emit(first ? 'online' : 'reconnected', null);
+        first = false;
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (!abort.signal.aborted) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, { stream: true });
+          const frames = buffer.split('\n\n');
+          buffer = frames.pop() || '';
+          for (const frame of frames) {
+            let evName = 'message';
+            let dataStr = '';
+            for (const line of frame.split('\n')) {
+              if (line.startsWith('event:')) evName = line.slice(6).trim();
+              else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
+            }
+            if (dataStr) {
+              try {
+                emit(evName, JSON.parse(dataStr));
+              } catch {
+                // ignore malformed json
+              }
+            }
+          }
+        }
+      } catch {
+        // reconnect after 3s
+      }
+      if (!abort.signal.aborted) {
+        conn.isOnline = false;
+        emit('offline', null);
+        await new Promise((r) => setTimeout(r, 3000));
+      }
+    }
+  };
+
+  connect();
   connections.set(role, conn);
   return conn;
 }
 
-// Component me live events sunne ke liye. `true` lautata hai jab connection chalu ho.
 export function useLiveEvents(role: Role, enabled: boolean, handler: LiveHandler): boolean {
   const ref = useRef(handler);
   ref.current = handler;
@@ -61,12 +97,11 @@ export function useLiveEvents(role: Role, enabled: boolean, handler: LiveHandler
       ref.current(ev, data);
     };
     conn.handlers.add(h);
-    // Connection pehle se khula tha to uski state maan lo
-    if (conn.es.readyState === EventSource.OPEN) setOnline(true);
+    if (conn.isOnline) setOnline(true);
     return () => {
       conn.handlers.delete(h);
       if (conn.handlers.size === 0) {
-        conn.es.close();
+        conn.abort.abort();
         connections.delete(role);
       }
       setOnline(false);

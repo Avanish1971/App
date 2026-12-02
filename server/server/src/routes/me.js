@@ -20,7 +20,12 @@ router.get('/', async (req, res) => {
     const emp = await Employee.findOne({ id: req.auth.employeeId }).lean();
     if (!emp) return res.status(401).json({ error: 'Aapka account ab maujood nahi hai' });
     if (emp.status === 'INACTIVE') return res.status(403).json({ error: 'Aapki ID band (deactivate) hai. HR se baat karo.' });
-    delete emp.password;
+        delete emp.password;
+    try {
+      const EmployeePhoto = require('../models/EmployeePhoto');
+      const p = await EmployeePhoto.findOne({ employeeId: emp.id }).select('token').lean();
+      if (p && p.token) emp.avatar = '/api/photos/' + p.token;
+    } catch (_) {}
 
     const [office, shift, attendance, leaves] = await Promise.all([
       Office.findOne({ id: emp.officeId }).lean(),

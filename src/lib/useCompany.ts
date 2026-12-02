@@ -1,73 +1,51 @@
 import { useEffect, useState } from 'react';
-import { getCompanyApi, getPublicCompanyApi, companyLogoUrl } from './api';
-import { getToken } from './auth';
-import { CompanyInfo } from '../types';
+import { getCompanyApi, companyLogoUrl, CompanyInfo } from './api';
 
-const CODE_KEY = 'company_code';
-
-export const getSavedCompanyCode = (): string => {
-  try {
-    return localStorage.getItem(CODE_KEY) || '';
-  } catch {
-    return '';
-  }
-};
-export const saveCompanyCode = (code: string) => {
-  try {
-    localStorage.setItem(CODE_KEY, code.trim().toUpperCase());
-  } catch {
-    // storage nahi
-  }
-};
-
-// Login badalne par (ya code badalne par) naya data aaye: cache key me token + code
-const keyNow = () => `${getToken() || ''}|${getSavedCompanyCode()}`;
-const cache = new Map<string, CompanyInfo>();
+let cached: CompanyInfo | null = null;
 const listeners = new Set<() => void>();
+const notify = () => listeners.forEach((fn) => fn());
 
-// Admin company ka naam/logo badle to sabhi screens ko naya mil jaye
-export function setCompanyCache(c: CompanyInfo) {
-  cache.set(keyNow(), c);
-  listeners.forEach((l) => l());
+export function setCompanyCache(c: CompanyInfo | null) {
+  cached = c;
+  notify();
 }
 
-// Company ka naam, code aur logo (logo url ready-to-use)
 export function useCompany() {
-  const [, force] = useState(0);
-  const key = keyNow();
+  const [info, setInfo] = useState<CompanyInfo | null>(cached);
+  const [blobLogo, setBlobLogo] = useState<string | null>(null);
 
   useEffect(() => {
-    const l = () => force((n) => n + 1);
-    listeners.add(l);
-    return () => {
-      listeners.delete(l);
-    };
+    const h = () => setInfo(cached);
+    listeners.add(h);
+    if (!cached) {
+      getCompanyApi().then((c) => { cached = c; notify(); }).catch(() => {});
+    }
+    return () => { listeners.delete(h); };
   }, []);
 
-  useEffect(() => {
-    if (cache.has(key)) return;
-    const token = getToken();
-    const code = getSavedCompanyCode();
-    const req = token ? getCompanyApi() : code ? getPublicCompanyApi(code) : null;
-    if (!req) return;
-    let alive = true;
-    req
-      .then((c) => {
-        cache.set(key, c);
-        if (alive) force((n) => n + 1);
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, [key]);
+  const rawLogo = info?.hasLogo ? companyLogoUrl(info.code, info.updatedAt) : null;
 
-  const c = cache.get(key) || null;
-  const code = c?.code || getSavedCompanyCode();
+  useEffect(() => {
+    setBlobLogo(null);
+    if (!rawLogo) return;
+    let active = true;
+    fetch(rawLogo, { headers: { 'ngrok-skip-browser-warning': 'true' } })
+      .then((res) => (res.ok ? res.blob() : Promise.reject()))
+      .then((b) => { if (active) setBlobLogo(URL.createObjectURL(b)); })
+      .catch(() => { if (active) setBlobLogo(rawLogo); });
+    return () => { active = false; };
+  }, [rawLogo]);
+
   return {
-    name: c?.name || '',
-    code,
-    empPrefix: c?.empPrefix || 'EMP',
-    logoUrl: c?.hasLogo && code ? companyLogoUrl(code, c.updatedAt) : null,
+    name: info?.name || '',
+    code: info?.code || '',
+    logoUrl: blobLogo || rawLogo,
+    updatedAt: info?.updatedAt,
   };
 }
+
+const CODE_KEY = 'geoattend_company_code';
+export const getSavedCompanyCode = () => localStorage.getItem(CODE_KEY) || '';
+export const saveCompanyCode = (code: string) => {
+  if (code) localStorage.setItem(CODE_KEY, code.trim().toUpperCase());
+};

@@ -3,7 +3,8 @@ import { Employee, MonthlySummaryRow, Office } from '../../types';
 import { getAttendanceRangeSummaryApi, getAttendanceSummaryApi } from '../../lib/api';
 import { useLiveEvents } from '../../lib/realtime';
 import { Avatar } from './Avatar';
-import { Search, CalendarDays, ChevronRight, X } from 'lucide-react';
+import { downloadXLSX } from '../../utils/xlsx';
+import { Search, CalendarDays, ChevronRight, X, Download } from 'lucide-react';
 
 interface MonthlyAttendanceReportProps {
   employees: Employee[];
@@ -184,6 +185,28 @@ export function MonthlyAttendanceReport({ employees, offices, onOpenEmployee }: 
       ? new Date(`${month}-01T00:00:00`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
       : '';
 
+  // Table me jo rows abhi dikh rahi hain (mahina / date range / search ke hisaab se) unki Excel (.xlsx) file download karo
+  const handleExportExcel = async () => {
+    const header = [
+      'Sr No', 'Period', 'Emp ID', 'Employee Name', 'Department', 'Office / Branch',
+      'Din Aaya (Present)', 'Late', 'Half Day', 'On Leave', 'Absent', 'Total Hours', 'Total Hours (decimal)',
+    ];
+    const period = fallbackMonth ? fallbackLabel : rangeLabel;
+    const data = rows.map(({ emp, s }, i) => {
+      const office = offices.find((o) => o.id === emp.officeId);
+      return [
+        i + 1, period, emp.empId, emp.fullName, emp.department, office?.name || emp.branch,
+        s.came, s.late, s.half, s.leave, s.absent, fmtHours(s.minutes), Math.round((s.minutes / 60) * 100) / 100,
+      ];
+    });
+    const tag = fallbackMonth ? fallbackMonth : dateMode ? (effFrom === effTo ? effFrom : `${effFrom}_to_${effTo}`) : month;
+    try {
+      await downloadXLSX(`Monthly_Attendance_${tag}.xlsx`, 'Monthly Attendance', header, data);
+    } catch {
+      alert('Excel file download nahi ho paayi, dobara try karo');
+    }
+  };
+
   return (
     <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xl space-y-4 p-5">
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
@@ -232,6 +255,16 @@ export function MonthlyAttendanceReport({ employees, offices, onOpenEmployee }: 
             className="flex items-center gap-1 px-2.5 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50"
           >
             <X className="w-3.5 h-3.5" /> Reset
+          </button>
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={loading || rows.length === 0}
+            title="Monthly attendance Excel file me download karo"
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <Download className="w-3.5 h-3.5" />
+            <span>Download Excel</span>
           </button>
         </div>
       </div>

@@ -11,11 +11,11 @@ const { requireRole } = require('../middleware/auth');
 const LOGO_MIME = ['image/png', 'image/jpeg', 'image/webp'];
 const MAX_LOGO = 1024 * 1024; // 1 MB
 
-const publicInfo = (c) => ({
+const publicInfo = (c, showLogo = true) => ({
   name: c.name || '',
   code: c.code,
   empPrefix: c.empPrefix || 'EMP',
-  hasLogo: Boolean(c.logoData && c.logoData.length),
+  hasLogo: showLogo ? Boolean(c.logoData && c.logoData.length) : false,
   updatedAt: c.updatedAt || '',
 });
 
@@ -24,7 +24,7 @@ router.get('/public', async (req, res) => {
     const code = String(req.query.code || '').trim().toUpperCase();
     const c = code && (await Company.findOne({ code }));
     if (!c) return res.status(404).json({ error: 'Company nahi mili' });
-    const { code: _omit, empPrefix, ...rest } = publicInfo(c);
+    const { code: _omit, empPrefix, ...rest } = publicInfo(c, false);
     res.json(rest);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -52,7 +52,7 @@ router.get('/', requireRole('admin', 'employee'), async (req, res) => {
   try {
     const c = await Company.findOne({ id: req.auth.companyId });
     if (!c) return res.status(404).json({ error: 'Company nahi mili' });
-    res.json(publicInfo(c));
+    res.json(publicInfo(c, req.auth?.role !== "employee"));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -80,7 +80,7 @@ router.put('/', requireRole('admin'), express.json({ limit: '3mb' }), async (req
     }
     c.updatedAt = new Date().toISOString();
     await c.save();
-    res.json(publicInfo(c));
+    res.json(publicInfo(c, req.auth?.role !== "employee"));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

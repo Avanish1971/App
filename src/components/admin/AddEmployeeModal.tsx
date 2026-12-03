@@ -80,7 +80,7 @@ export function AddEmployeeModal({ offices, shifts, employees, onAddEmployee, on
   const [department, setDepartment] = useState(''); // dropdown se chunna hai
   const [designation, setDesignation] = useState('');
   const [officeId, setOfficeId] = useState(offices[0]?.id || '');
-  // Sirf do shift: First (8 AM - 2 PM) aur Second (2 PM - 8 PM), baaki kuch nahi
+  // Standard shift: First, Second aur General (10 AM - 6 PM)
   const shiftOptions = standardShiftOptions(shifts);
   const [shiftId, setShiftId] = useState(shiftOptions[0]?.id || '');
   const [reportingManager, setReportingManager] = useState('');

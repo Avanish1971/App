@@ -1,4 +1,3 @@
-// Server se live updates (fetch-based SSE stream taaki ngrok-skip-browser-warning header ja sake).
 import { useEffect, useRef, useState } from 'react';
 import { BASE_URL } from './api';
 import { getToken, Role } from './auth';
@@ -60,15 +59,11 @@ function open(role: Role): Connection | null {
             if (dataStr) {
               try {
                 emit(evName, JSON.parse(dataStr));
-              } catch {
-                // ignore malformed json
-              }
+              } catch {}
             }
           }
         }
-      } catch {
-        // reconnect after 3s
-      }
+      } catch {}
       if (!abort.signal.aborted) {
         conn.isOnline = false;
         emit('offline', null);

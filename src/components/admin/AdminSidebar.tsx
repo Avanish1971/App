@@ -13,6 +13,7 @@ import {
   Route,
   Receipt,
   IdCard,
+  Mail,
   X,
 } from 'lucide-react';
 
@@ -23,6 +24,7 @@ export type AdminTab =
   | 'monthly'
   | 'salaryslip'
   | 'idcard'
+  | 'mail'
   | 'employees'
   | 'messages'
   | 'visits'
@@ -60,6 +62,10 @@ const NAV_GROUPS: { title: string; items: { id: AdminTab; label: string; icon: t
       { id: 'locations', label: 'Office Locations', icon: MapPin },
       { id: 'approvals', label: 'Approval Center', icon: FileCheck },
     ],
+  },
+  {
+    title: 'Email',
+    items: [{ id: 'mail', label: 'Email (Inbox & Compose)', icon: Mail }],
   },
   {
     title: 'Settings',

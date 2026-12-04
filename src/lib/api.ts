@@ -24,6 +24,7 @@ import {
   MonthlySummaryRow,
 } from '../types';
 import { getToken, clearToken, AUTH_EXPIRED_EVENT } from './auth';
+import type { MailAccountInfo, MailAccountInput, MailFolder, MailListResponse, MailDetail, SendMailPayload } from './mailTypes';
 
 // Backend ka address:
 //  1) .env me VITE_API_URL ho to wahi
@@ -33,10 +34,10 @@ export const BASE_URL = (typeof window !== 'undefined' && (window.location.hostn
 
 async function request<T>(path: string, options?: RequestInit, withAuth = true): Promise<T> {
   const token = withAuth ? getToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const _base = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev'; const res = await fetch(` ${_base}${path} `, {
     ...options,
     headers: {
-      'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true',
+      'Content-Type': 'application/json',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
@@ -346,7 +347,7 @@ export const getMySalarySlipsApi = () => request<SalarySlip[]>('/api/me/salary-s
 // Token ke saath file laao (blob)
 export async function fetchProtectedBlob(path: string): Promise<Blob> {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const _base = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev'; const res = await fetch(` ${_base}${path} `, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'File nahi mil paayi');
@@ -372,3 +373,36 @@ export const markManualAttendanceApi = (
     method: 'POST',
     body: JSON.stringify(payload),
   });
+
+// ---- Email (portal ke andar mail client, sirf admin) ----
+const enc = encodeURIComponent;
+export const getMailAccountApi = () => request<MailAccountInfo>('/api/mail/account');
+export const saveMailAccountApi = (data: MailAccountInput) =>
+  request<MailAccountInfo>('/api/mail/account', { method: 'PUT', body: JSON.stringify(data) });
+export const deleteMailAccountApi = () => request<{ ok: boolean }>('/api/mail/account', { method: 'DELETE' });
+export const getMailFoldersApi = () => request<MailFolder[]>('/api/mail/folders');
+export const getMailMessagesApi = (folder: string, page: number, q: string) =>
+  request<MailListResponse>(`/api/mail/messages?folder=${enc(folder)}&page=${page}&q=${enc(q)}`);
+export const getMailMessageApi = (folder: string, uid: number) =>
+  request<MailDetail>(`/api/mail/messages/${uid}?folder=${enc(folder)}`);
+export const setMailFlagsApi = (folder: string, uid: number, flags: { seen?: boolean; flagged?: boolean }) =>
+  request<{ ok: boolean }>(`/api/mail/messages/${uid}/flags`, { method: 'POST', body: JSON.stringify({ folder, ...flags }) });
+export const deleteMailApi = (folder: string, uid: number) =>
+  request<{ ok: boolean }>(`/api/mail/messages/${uid}?folder=${enc(folder)}`, { method: 'DELETE' });
+export const sendMailApi = (payload: SendMailPayload) =>
+  request<{ ok: boolean; messageId?: string }>('/api/mail/send', { method: 'POST', body: JSON.stringify(payload) });
+
+// Attachment: login token ke saath file lao (seedha link se nahi khulti), phir laptop me save karo
+export async function downloadMailAttachmentApi(folder: string, uid: number, index: number): Promise<Blob> {
+  const local = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+  const base = BASE_URL || (local ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev');
+  const token = getToken();
+  const res = await fetch(`${base}/api/mail/messages/${uid}/attachments/${index}?folder=${enc(folder)}`, {
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'ngrok-skip-browser-warning': 'true' },
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || 'Attachment download nahi hui');
+  }
+  return res.blob();
+}

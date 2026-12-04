@@ -26,6 +26,7 @@ import { AdminSidebar, AdminTab } from './AdminSidebar';
 import { MonthlyAttendanceReport } from './MonthlyAttendanceReport';
 import { SalarySlipGenerator } from './SalarySlipGenerator';
 import { IdCardGenerator } from './IdCardGenerator';
+import { MailCenter } from './MailCenter';
 import { EmployeeDirectory } from './EmployeeDirectory';
 import { MessageCenter } from './MessageCenter';
 import { FieldVisitsPanel } from './FieldVisitsPanel';
@@ -206,13 +207,13 @@ export function AdminDashboard({
       </div>
 
       {/* Top KPI Cards: total, present, WFO, field, aaye nahi, bahar, late, half day... */}
-      <KpiCards
+      {activeTab !== 'mail' && (<KpiCards
         employees={employees}
         attendanceRecords={attendanceRecords}
         leaves={leaves}
         citiesCount={citiesCount}
         pendingApprovals={pendingApprovalsCount}
-      />
+      />)}
 
       {/* Tab Panels */}
       <div>
@@ -276,6 +277,8 @@ export function AdminDashboard({
         {activeTab === 'salaryslip' && <SalarySlipGenerator employees={employees} />}
 
         {activeTab === 'idcard' && <IdCardGenerator employees={employees} offices={offices} />}
+
+        {activeTab === 'mail' && <MailCenter employees={employees} />}
 
         {activeTab === 'messages' && <MessageCenter employees={employees} />}
 

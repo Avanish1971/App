@@ -26,21 +26,14 @@ const employeePhotoRouter = require('./routes/employeePhoto');
 const photosRouter = require('./routes/photos');
 const slipDownloadRouter = require('./routes/slipDownload');
 const eventsRouter = require('./routes/events');
+const mailRouter = require('./routes/mail');
 const { requireRole, attendanceGuard, requestsGuard, tenantScope } = require('./middleware/auth');
 const { migrate } = require('./utils/migrate');
 
 const app = express();
-app.use((req, res, next) => {
-  res.header('Access-Control-Allow-Origin', req.headers.origin || '*');
-  res.header('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-  res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, ngrok-skip-browser-warning');
-  res.header('Access-Control-Allow-Credentials', 'true');
-  if (req.method === 'OPTIONS') return res.sendStatus(200);
-  next();
-});
 
-// custom cors active above
-const DOC_ROUTE = /^\/api\/(employees\/[^/]+\/(documents|salary-slips|photo)|me\/client-visits|company|auth\/register)/;
+app.use(cors({ origin: true, credentials: true }));
+const DOC_ROUTE = /^\/api\/(employees\/[^/]+\/(documents|salary-slips|photo)|me\/client-visits|company|mail|auth\/register)/;
 const smallJson = express.json();
 app.use((req, res, next) => (DOC_ROUTE.test(req.path) ? next() : smallJson(req, res, next)));
 
@@ -55,6 +48,7 @@ app.use('/api/events', eventsRouter);
 app.use('/api/me/client-visits', requireRole('employee'), express.json({ limit: '6mb' }));
 app.use('/api/me', requireRole('employee'), tenantScope, meRouter);
 app.use('/api/messages', admin, tenantScope, messagesRouter);
+app.use('/api/mail', admin, express.json({ limit: '30mb' }), tenantScope, mailRouter);
 app.use('/api/client-visits', admin, tenantScope, clientVisitsRouter);
 app.use('/api/employees/:id/documents', admin, express.json({ limit: '6mb' }), tenantScope, employeeDocumentsRouter);
 app.use('/api/employees/:id/photo', admin, express.json({ limit: '3mb' }), tenantScope, employeePhotoRouter);

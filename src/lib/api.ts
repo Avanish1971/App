@@ -29,15 +29,14 @@ import { getToken, clearToken, AUTH_EXPIRED_EVENT } from './auth';
 //  1) .env me VITE_API_URL ho to wahi
 //  2) site laptop par (localhost) khuli ho to laptop ka backend  ()
 //  3) baaki sab jagah (AWS website, phone ka app) AWS ka backend
-export const BASE_URL =
-  '';
+export const BASE_URL = (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev');
 
 async function request<T>(path: string, options?: RequestInit, withAuth = true): Promise<T> {
   const token = withAuth ? getToken() : null;
-  const _base = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev'; const res = await fetch(` ${_base}${path} `, {
+  const res = await fetch(`${BASE_URL}${path}`, {
     ...options,
     headers: {
-      'Content-Type': 'application/json',
+      'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
   });
@@ -347,7 +346,7 @@ export const getMySalarySlipsApi = () => request<SalarySlip[]>('/api/me/salary-s
 // Token ke saath file laao (blob)
 export async function fetchProtectedBlob(path: string): Promise<Blob> {
   const token = getToken();
-  const _base = (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev'; const res = await fetch(` ${_base}${path} `, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'File nahi mil paayi');

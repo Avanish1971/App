@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, Loader2, Trash2 } from 'lucide-react';
 import { compressAvatar } from '../../lib/image';
+const API_BASE = (import.meta as any).env?.VITE_API_URL || 'https://jasmine-edition-panning.ngrok-free.dev';
 
 export interface PickedPhoto {
   base64: string;
@@ -21,7 +22,33 @@ export function AvatarPicker({ currentUrl, picked, onPick, size = 84, busy }: Av
   const ref = useRef<HTMLInputElement>(null);
   const [err, setErr] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
-  const shown = picked?.previewUrl || currentUrl;
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    setResolvedUrl(null);
+    if (!currentUrl) return;
+    if (currentUrl.startsWith('data:') || currentUrl.startsWith('blob:')) {
+      setResolvedUrl(currentUrl);
+      return;
+    }
+    let active = true;
+    const full = currentUrl.startsWith('http')
+      ? currentUrl
+      : `${API_BASE}${currentUrl.startsWith('/') ? '' : '/'}${currentUrl}`;
+    fetch(full, { headers: { 'ngrok-skip-browser-warning': 'true' } })
+      .then((res) => (res.ok ? res.blob() : Promise.reject()))
+      .then((blob) => {
+        if (active) setResolvedUrl(URL.createObjectURL(blob));
+      })
+      .catch(() => {
+        if (active) setResolvedUrl(full);
+      });
+    return () => {
+      active = false;
+    };
+  }, [currentUrl]);
+
+  const shown = picked?.previewUrl || resolvedUrl;
 
   return (
     <div className="flex items-center gap-3">

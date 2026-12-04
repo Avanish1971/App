@@ -1,7 +1,7 @@
 // ID Card: canvas par banta hai (preview aur PDF dono isi se, isliye bilkul same dikhte hain, Hindi naam bhi sahi aate hain).
 // Card size: CR80 (54 x 85.6 mm, portrait), 300 DPI.
 import { jsPDF } from 'jspdf';
-import { BASE_URL } from '../lib/api';
+const API_BASE = (import.meta as any).env?.VITE_API_URL || 'https://jasmine-edition-panning.ngrok-free.dev';
 
 export const CARD_W_MM = 54;
 export const CARD_H_MM = 85.6;
@@ -37,23 +37,25 @@ export async function loadImage(url: string | null | undefined): Promise<HTMLIma
   if (!url) return null;
   try {
     let src = url;
-    let revoke: string | null = null;
     if (!url.startsWith('data:') && !url.startsWith('blob:')) {
-      const full = url.startsWith('http') ? url : BASE_URL + (url.startsWith('/') ? '' : '/') + url;
-      const res = await fetch(full, { headers: { 'ngrok-skip-browser-warning': 'true' } });
+      const full = url.startsWith('http') ? url : API_BASE + (url.startsWith('/') ? '' : '/') + url;
+      const token = localStorage.getItem('geoattend_admin_token') || localStorage.getItem('token') || '';
+      const res = await fetch(full, {
+        headers: {
+          'ngrok-skip-browser-warning': 'true',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+      });
       if (!res.ok) return null;
       src = URL.createObjectURL(await res.blob());
-      revoke = src;
     }
-    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+    return await new Promise<HTMLImageElement | null>((resolve) => {
       const el = new Image();
+      el.crossOrigin = 'anonymous';
       el.onload = () => resolve(el);
       el.onerror = () => resolve(null);
       el.src = src;
     });
-    // canvas ne image pixel copy kar li hone par blob hata sakte hain, par yahan image object hi use hota hai, isliye der se hataenge
-    if (revoke) setTimeout(() => URL.revokeObjectURL(revoke as string), 120_000);
-    return img;
   } catch {
     return null;
   }

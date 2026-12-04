@@ -25,7 +25,7 @@ function open(role: Role): Connection | null {
   const connect = async () => {
     while (!abort.signal.aborted) {
       try {
-        const res = await fetch(${BASE_URL}/api/events?token=, {
+        const res = await fetch(`${BASE_URL}/api/events?token=${encodeURIComponent(token)}`, {
           headers: { Accept: 'text/event-stream', 'ngrok-skip-browser-warning': 'true' },
           signal: abort.signal,
         });

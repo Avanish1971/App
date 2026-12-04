@@ -418,6 +418,8 @@ export interface CompanyInfo {
   name: string;
   code?: string; // employees login ke time ye Company Code dalte hain
   empPrefix?: string;
+  renamedEmployees?: number; // short name badalne par kitne employees ki ID badli
+  skippedEmployees?: number;
   hasLogo: boolean;
   updatedAt: string;
 }

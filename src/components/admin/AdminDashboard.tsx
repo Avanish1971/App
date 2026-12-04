@@ -25,6 +25,7 @@ import { AddEmployeeModal } from './AddEmployeeModal';
 import { AdminSidebar, AdminTab } from './AdminSidebar';
 import { MonthlyAttendanceReport } from './MonthlyAttendanceReport';
 import { SalarySlipGenerator } from './SalarySlipGenerator';
+import { IdCardGenerator } from './IdCardGenerator';
 import { EmployeeDirectory } from './EmployeeDirectory';
 import { MessageCenter } from './MessageCenter';
 import { FieldVisitsPanel } from './FieldVisitsPanel';
@@ -273,6 +274,8 @@ export function AdminDashboard({
         )}
 
         {activeTab === 'salaryslip' && <SalarySlipGenerator employees={employees} />}
+
+        {activeTab === 'idcard' && <IdCardGenerator employees={employees} offices={offices} />}
 
         {activeTab === 'messages' && <MessageCenter employees={employees} />}
 

@@ -541,7 +541,7 @@ export default function AdminApp() {
           onLogout={handleLogout}
         />
       </main>
-      {showCompany && <CompanyProfileModal onClose={() => setShowCompany(false)} />}
+      {showCompany && <CompanyProfileModal onClose={() => setShowCompany(false)} onEmployeesChanged={() => getEmployees().then(setEmployees).catch(() => {})} />}
       <LiveToasts toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
     </div>
   );

@@ -12,6 +12,7 @@ import {
   MessageSquare,
   Route,
   Receipt,
+  IdCard,
   X,
 } from 'lucide-react';
 
@@ -21,6 +22,7 @@ export type AdminTab =
   | 'roster'
   | 'monthly'
   | 'salaryslip'
+  | 'idcard'
   | 'employees'
   | 'messages'
   | 'visits'
@@ -45,6 +47,7 @@ const NAV_GROUPS: { title: string; items: { id: AdminTab; label: string; icon: t
       { id: 'employees', label: 'Employee Details', icon: UserSearch },
       { id: 'monthly', label: 'Monthly Attendance', icon: CalendarDays },
       { id: 'salaryslip', label: 'Salary Slip', icon: Receipt },
+      { id: 'idcard', label: 'ID Card', icon: IdCard },
       { id: 'messages', label: 'Messages', icon: MessageSquare },
       { id: 'roster', label: 'Daily Attendance Roster', icon: Users },
     ],

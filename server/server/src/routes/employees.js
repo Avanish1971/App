@@ -36,6 +36,7 @@
 const express = require('express');
 const router = express.Router();
 const Employee = require('../models/Employee');
+const Company = require('../models/Company');
 const AttendanceRecord = require('../models/AttendanceRecord');
 const LeaveRequest = require('../models/LeaveRequest');
 const RegularizationRequest = require('../models/RegularizationRequest');
@@ -82,7 +83,22 @@ router.get('/', async (req, res) => {
 router.post('/', async (req, res) => {
   try {
     await ensureDefaultShifts(); // First / Second shift company me pakki ho
-    const employee = await Employee.create(req.body);
+    const body = { ...req.body };
+    // Employee ID hamesha company ke short name se banti hai (jaise MYCO-1001).
+    // Client se galat / undefined / purana prefix aaye to bhi yahan sahi ho jati hai.
+    const company = await Company.findOne({ id: req.auth.companyId }, 'empPrefix');
+    const prefix = (company && company.empPrefix) || 'EMP';
+    if (!new RegExp(`^${prefix}-\\d+$`).test(String(body.empId || ''))) {
+      const all = await Employee.find({}, 'empId');
+      const used = new Set(all.map((e) => e.empId));
+      const m = /(\d+)\s*$/.exec(String(body.empId || ''));
+      let n = m ? parseInt(m[1], 10) : 0;
+      if (!n || used.has(`${prefix}-${n}`)) {
+        n = Math.max(1000, ...all.map((e) => parseInt(String(e.empId).replace(/\D/g, ''), 10) || 0)) + 1;
+      }
+      body.empId = `${prefix}-${n}`;
+    }
+    const employee = await Employee.create(body);
     res.status(201).json(employee);
   } catch (err) {
     res.status(400).json({ error: err.message });

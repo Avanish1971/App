@@ -48,7 +48,7 @@ async function migrate() {
         id: DEFAULT_ID,
         code,
         name: (legacy && legacy.name) || process.env.COMPANY_NAME || 'My Company',
-        empPrefix: 'ACME', // purane employees ke ID ACME-xxxx the
+        empPrefix: (String((legacy && legacy.name) || process.env.COMPANY_NAME || 'My Company').replace(/[^A-Za-z]/g, '').slice(0, 4).toUpperCase() || 'EMP'), // company ke naam se short name
         adminEmail: email,
         passwordHash: await hashPassword(password),
         logoData: legacy && legacy.logoData ? legacy.logoData.buffer ? Buffer.from(legacy.logoData.buffer) : legacy.logoData : undefined,
@@ -68,6 +68,12 @@ async function migrate() {
         await def.save();
       }
     }
+
+    // Purana 'ACME' placeholder Employee ID ka shuruaat tha. Ab company ka asli short name (EMP_PREFIX, nahi to RAJASHI) lagta hai.
+    // (Company Profile me admin kabhi bhi badal sakta hai. Purane employees ki ID wahin se ek click me badalti hai.)
+    const realPrefix = String(process.env.EMP_PREFIX || 'RAJASHI').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) || 'EMP';
+    const fixed = await Company.updateMany({ empPrefix: 'ACME' }, { $set: { empPrefix: realPrefix } });
+    if (fixed.modifiedCount) console.log(`🏷️  Employee ID ka shuruaat ACME se ${realPrefix} kiya`);
 
     // 3) Purana data default company ke naam
     if (untagged > 0 && def) {

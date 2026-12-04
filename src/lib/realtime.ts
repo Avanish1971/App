@@ -1,9 +1,7 @@
-// Server se live updates (fetch-based SSE stream taaki ngrok-skip-browser-warning header ja sake).
 import { useEffect, useRef, useState } from 'react';
 import { BASE_URL } from './api';
 import { getToken, Role } from './auth';
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type LiveHandler = (event: string, data: any) => void;
 
 interface Connection {
@@ -28,10 +26,7 @@ function open(role: Role): Connection | null {
     while (!abort.signal.aborted) {
       try {
         const res = await fetch(`${BASE_URL}/api/events?token=${encodeURIComponent(token)}`, {
-          headers: {
-            Accept: 'text/event-stream',
-            'ngrok-skip-browser-warning': 'true',
-          },
+          headers: { Accept: 'text/event-stream', 'ngrok-skip-browser-warning': 'true' },
           signal: abort.signal,
         });
         if (!res.ok || !res.body) throw new Error('Stream failed');
@@ -58,17 +53,11 @@ function open(role: Role): Connection | null {
               else if (line.startsWith('data:')) dataStr += line.slice(5).trim();
             }
             if (dataStr) {
-              try {
-                emit(evName, JSON.parse(dataStr));
-              } catch {
-                // ignore malformed json
-              }
+              try { emit(evName, JSON.parse(dataStr)); } catch {}
             }
           }
         }
-      } catch {
-        // reconnect after 3s
-      }
+      } catch {}
       if (!abort.signal.aborted) {
         conn.isOnline = false;
         emit('offline', null);

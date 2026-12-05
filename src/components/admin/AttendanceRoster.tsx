@@ -33,6 +33,31 @@ interface AttendanceRosterProps {
   onDeleteEmployee: (employeeId: string, confirmEmpId: string) => Promise<void>;
 }
 
+function getLiveWorkingMinutes(record?: AttendanceRecord): number {
+  if (!record) return 0;
+  if (record.workingMinutes && record.workingMinutes > 0) return record.workingMinutes;
+  if (!record.checkInTime) return 0;
+  const parseTime = (t: string): number | null => {
+    const m = t.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+    if (!m) return null;
+    let h = parseInt(m[1], 10);
+    const min = parseInt(m[2], 10);
+    const ap = (m[4] || '').toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12;
+    if (ap === 'AM' && h === 12) h = 0;
+    return h * 60 + min;
+  };
+  const start = parseTime(record.checkInTime);
+  if (start === null) return 0;
+  let end = record.checkOutTime ? parseTime(record.checkOutTime) : null;
+  if (end === null) {
+    const nowIST = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+    end = nowIST.getHours() * 60 + nowIST.getMinutes();
+  }
+  const diff = end - start;
+  return diff > 0 ? diff : 0;
+}
+
 export function AttendanceRoster({
   employees,
   attendanceRecords,
@@ -94,7 +119,7 @@ export function AttendanceRoster({
       const record = attendanceRecords.find((a) => a.employeeId === emp.id);
       const office = offices.find((o) => o.id === emp.officeId);
       const shift = shifts.find((sh) => sh.id === (record?.shiftId || emp.shiftId));
-      const mins = record?.workingMinutes || 0;
+      const mins = getLiveWorkingMinutes(record);
       return [
         record?.date || today,
         emp.empId,

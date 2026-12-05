@@ -290,6 +290,26 @@ async function processPing(employeeId, ping) {
   const result = await processPingInner(employeeId, ping);
   if (result && result.record) {
     const rec = result.record;
+    if (rec.checkInTime && !rec.checkOutTime && ['PRESENT', 'ON_DUTY', 'ON_BREAK'].includes(rec.status)) {
+      const inMin = parseClock(rec.checkInTime);
+      if (inMin !== null) {
+        const liveMin = Math.max(0, minutesNowIST() - inMin - (rec.breakMinutes || 0));
+        if (rec.workingMinutes !== liveMin) {
+          rec.workingMinutes = liveMin;
+          if (typeof rec.save === 'function') await rec.save();
+        }
+      }
+    }
+    if (rec.checkInTime && !rec.checkOutTime && ['PRESENT', 'ON_DUTY', 'ON_BREAK'].includes(rec.status)) {
+      const inMin = parseClock(rec.checkInTime);
+      if (inMin !== null) {
+        const liveMin = Math.max(0, minutesNowIST() - inMin - (rec.breakMinutes || 0));
+        if (rec.workingMinutes !== liveMin) {
+          rec.workingMinutes = liveMin;
+          if (typeof rec.save === 'function') await rec.save();
+        }
+      }
+    }
     broadcastAdmin('attendance', {
       reason: result.restored ? 'SIGNAL_RESTORED' : result.autoAbsent ? 'AUTO_ABSENT' : undefined,
       record: typeof rec.toObject === 'function' ? rec.toObject() : rec,

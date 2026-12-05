@@ -192,6 +192,160 @@ router.put('/:id/status', async (req, res) => {
   }
 });
 
+// PUT /api/employees/:id - admin kisi bhi employee ki details badal sakta hai (naam, post, shift, salary, bank...)
+// Jo field body me aati hai wahi badalti hai. Login ID / password / branch yahan nahi badalte
+// (branch ke liye Transfer, password ke liye alag flow). Har badlav Audit Log me likha jata hai.
+const EDIT_PAN = /^[A-Z]{5}[0-9]{4}[A-Z]$/;
+const EDIT_IFSC = /^[A-Z]{4}0[A-Z0-9]{6}$/;
+router.put('/:id', async (req, res) => {
+  try {
+    const b = req.body || {};
+    const employee = await Employee.findOne({ id: req.params.id });
+    if (!employee) return res.status(404).json({ error: 'Employee nahi mila' });
+
+    const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+    const str = (v, max = 200) => String(v === null || v === undefined ? '' : v).trim().slice(0, max);
+    const changes = [];
+    const setField = (key, val, label) => {
+      const old = employee[key] === undefined || employee[key] === null ? '' : employee[key];
+      if (old !== val) {
+        changes.push(`${label}: ${old === '' ? '-' : old} -> ${val === '' ? '-' : val}`);
+        employee[key] = val;
+      }
+    };
+
+    if (b.fullName !== undefined) {
+      const v = str(b.fullName, 120);
+      if (!v) throw bad('Naam khali nahi ho sakta');
+      setField('fullName', v, 'Naam');
+    }
+    if (b.email !== undefined) {
+      const v = str(b.email);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) throw bad('Email sahi nahi hai');
+      setField('email', v, 'Email');
+    }
+    if (b.phone !== undefined) setField('phone', str(b.phone, 30), 'Phone');
+    if (b.designation !== undefined) {
+      const v = str(b.designation, 120);
+      if (!v) throw bad('Post (Designation) khali nahi ho sakti');
+      setField('designation', v, 'Post');
+    }
+    if (b.department !== undefined) setField('department', str(b.department, 120), 'Department');
+    if (b.reportingManager !== undefined) setField('reportingManager', str(b.reportingManager, 120), 'Reporting Manager');
+    if (b.joiningDate !== undefined) {
+      const v = str(b.joiningDate, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) throw bad('Joining date sahi nahi hai');
+      setField('joiningDate', v, 'Joining Date');
+    }
+    if (b.workType !== undefined) {
+      if (!['IN_OFFICE', 'FIELD_WORK'].includes(b.workType)) throw bad('Work type galat hai');
+      setField('workType', b.workType, 'Work Type');
+    }
+    if (b.empId !== undefined) {
+      const v = str(b.empId, 30);
+      if (!/^[A-Za-z0-9][A-Za-z0-9_-]{1,29}$/.test(v)) throw bad('Employee ID me sirf akshar, number, - ya _ ho sakte hain');
+      if (v !== employee.empId && (await Employee.findOne({ empId: v, id: { $ne: employee.id } }))) {
+        return res.status(409).json({ error: `Employee ID ${v} kisi aur employee ke paas pehle se hai` });
+      }
+      setField('empId', v, 'Employee ID');
+    }
+
+    let shiftChanged = false;
+    if (b.shiftId !== undefined && b.shiftId !== employee.shiftId) {
+      await ensureDefaultShifts();
+      const shift = await Shift.findOne({ id: b.shiftId });
+      if (!shift) return res.status(404).json({ error: 'Shift nahi mili' });
+      const oldShift = await Shift.findOne({ id: employee.shiftId });
+      changes.push(`Shift: ${oldShift ? oldShift.name : '-'} -> ${shift.name}`);
+      employee.shiftId = shift.id;
+      shiftChanged = true;
+    }
+
+    // Salary: basic se HRA (50%) aur special (40%) apne aap nikalte hain, jaise naye employee me
+    if (b.basicMonthly !== undefined) {
+      const n = Math.round(Number(b.basicMonthly));
+      if (!Number.isFinite(n) || n < 0 || n > 10000000) throw bad('Basic salary sahi likho');
+      if (n !== employee.basicMonthly) {
+        const hra = Math.round(n * 0.5);
+        const special = Math.round(n * 0.4);
+        changes.push(`Basic Salary: ${employee.basicMonthly ?? '-'} -> ${n}`);
+        employee.basicMonthly = n;
+        employee.hraMonthly = hra;
+        employee.specialAllowanceMonthly = special;
+        employee.ctcAnnual = (n + hra + special) * 12;
+      }
+    }
+
+    if (b.leaveQuota && typeof b.leaveQuota === 'object') {
+      const q = {};
+      for (const k of ['CASUAL', 'SICK', 'EARNED']) {
+        const n = Math.round(Number(b.leaveQuota[k]));
+        if (!Number.isFinite(n) || n < 0 || n > 365) throw bad('Leave ke din 0 se 365 ke beech likho');
+        q[k] = n;
+      }
+      const o = employee.leaveQuota || {};
+      if (o.CASUAL !== q.CASUAL || o.SICK !== q.SICK || o.EARNED !== q.EARNED) {
+        changes.push(`Leave Quota: C${o.CASUAL ?? '-'}/S${o.SICK ?? '-'}/E${o.EARNED ?? '-'} -> C${q.CASUAL}/S${q.SICK}/E${q.EARNED}`);
+        employee.leaveQuota = q;
+      }
+    }
+
+    // Bank / ID details (khali chhodna allowed hai)
+    if (b.bankName !== undefined) setField('bankName', str(b.bankName, 100), 'Bank');
+    if (b.bankAccount !== undefined) {
+      const v = str(b.bankAccount, 20);
+      if (v && !/^\d{6,18}$/.test(v)) throw bad('Bank account number sahi nahi hai (6-18 ank)');
+      setField('bankAccount', v, 'Account No');
+    }
+    if (b.ifsc !== undefined) {
+      const v = str(b.ifsc, 11).toUpperCase();
+      if (v && !EDIT_IFSC.test(v)) throw bad('IFSC code sahi nahi hai (jaise HDFC0001234)');
+      setField('ifsc', v, 'IFSC');
+    }
+    if (b.pan !== undefined) {
+      const v = str(b.pan, 10).toUpperCase();
+      if (v && !EDIT_PAN.test(v)) throw bad('PAN sahi nahi hai (jaise ABCDE1234F)');
+      setField('pan', v, 'PAN');
+    }
+    if (b.aadhaar !== undefined) {
+      const v = str(b.aadhaar, 20).replace(/\s/g, '');
+      if (v && !/^\d{12}$/.test(v)) throw bad('Aadhaar number 12 ank ka hona chahiye');
+      setField('aadhaar', v, 'Aadhaar');
+    }
+    if (b.uan !== undefined) setField('uan', str(b.uan, 20), 'UAN');
+
+    if (Array.isArray(b.education)) {
+      const edu = b.education
+        .slice(0, 10)
+        .map((r) => ({ degree: str(r && r.degree, 120), institute: str(r && r.institute, 160), year: str(r && r.year, 10) }))
+        .filter((r) => r.degree || r.institute || r.year);
+      if (JSON.stringify(edu) !== JSON.stringify((employee.education || []).map((r) => ({ degree: r.degree || '', institute: r.institute || '', year: r.year || '' })))) {
+        changes.push('Padhai ki details badli');
+        employee.education = edu;
+      }
+    }
+
+    if (changes.length === 0) return res.json(employee); // kuch badla nahi
+    await employee.save();
+
+    // Shift badli to aaj ka record bhi nayi shift par (purane din purani shift ke hi rahenge)
+    if (shiftChanged) {
+      const today = await AttendanceRecord.findOne({ employeeId: employee.id, date: todayIST() });
+      if (today && !today.checkOutTime) {
+        today.shiftId = employee.shiftId;
+        await today.save();
+        broadcastAdmin('attendance', { record: today.toObject() });
+      }
+    }
+
+    await audit('EMPLOYEE_EDIT', employee, `Details badli: ${employee.fullName} (${employee.empId}) | ${changes.join(' | ')}`);
+    sendToEmployee(employee.id, 'profile-updated', {}); // employee ke app me bhi naya naam / shift turant
+    res.json(employee);
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 // DELETE /api/employees/:id?confirm=<Employee ID>
 // Employee ki poori profile + uska attendance, leave, regularization, expense record hamesha ke liye hat jata hai.
 // confirm me us employee ki sahi Employee ID (jaise ACME-1010) dena zaroori hai, taaki galti se delete na ho.

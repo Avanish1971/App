@@ -71,6 +71,9 @@ export const uploadEmployeePhotoApi = (employeeId: string, photo: { photoBase64:
   request<Employee>(`/api/employees/${employeeId}/photo`, { method: 'PUT', body: JSON.stringify(photo) }).then(withAvatar);
 export const deleteEmployeePhotoApi = (employeeId: string) =>
   request<Employee>(`/api/employees/${employeeId}/photo`, { method: 'DELETE' }).then(withAvatar);
+// Admin: employee ki details badlo (naam, post, shift, salary, bank...). Sirf bheji hui fields badalti hain.
+export const updateEmployeeApi = (employeeId: string, patch: Record<string, unknown>) =>
+  request<Employee>(`/api/employees/${employeeId}`, { method: 'PUT', body: JSON.stringify(patch) }).then(withAvatar);
 export const updateEmployeeStatusApi = (
   employeeId: string,
   status: 'ACTIVE' | 'INACTIVE',

@@ -5,12 +5,13 @@ import { Employee, AttendanceRecord, MonthlySummaryRow, Office, Shift } from '..
 import { DeactivateEmployeeModal } from './DeactivateEmployeeModal';
 import { DeleteEmployeeModal } from './DeleteEmployeeModal';
 import { TransferEmployeeModal } from './TransferEmployeeModal';
+import { EditEmployeeModal } from './EditEmployeeModal';
 import { EmployeeDocuments } from './EmployeeDocuments';
 import { LeaveBalanceCard } from './LeaveBalanceCard';
 import { FieldVisitList } from './FieldVisitList';
 import { SalarySlipsCard } from './SalarySlipsCard';
 import { AvatarPicker } from './AvatarPicker';
-import { uploadEmployeePhotoApi } from '../../lib/api';
+import { uploadEmployeePhotoApi, updateEmployeeApi } from '../../lib/api';
 import { getAttendanceSummaryApi } from '../../lib/api';
 import { formatINR } from '../../utils/payroll';
 import { currentMonthIST } from './MonthlyAttendanceReport';
@@ -34,6 +35,7 @@ import {
   Eye,
   Trash2,
   ArrowRightLeft,
+  Pencil,
   GraduationCap,
   CalendarDays,
   History,
@@ -134,6 +136,7 @@ export function EmployeeDirectory({
   const [showDeactivate, setShowDeactivate] = useState(false);
   const [showDelete, setShowDelete] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
+  const [showEdit, setShowEdit] = useState(false);
   const boxRef = useRef<HTMLDivElement>(null);
 
   // Monthly report se kisi employee par click karke aaye to wahi khul jaye
@@ -347,6 +350,13 @@ export function EmployeeDirectory({
                 </button>
               )}
               <button
+                onClick={() => setShowEdit(true)}
+                className="px-3 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-xl flex items-center gap-1.5 transition-colors"
+                title="Naam, post, shift, salary jaisi details badlo"
+              >
+                <Pencil className="w-3.5 h-3.5" /> Edit Details
+              </button>
+              <button
                 onClick={() => setShowTransfer(true)}
                 disabled={employee.status === 'INACTIVE'}
                 className="px-3 py-2 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl flex items-center gap-1.5 transition-colors disabled:opacity-40"
@@ -552,6 +562,18 @@ export function EmployeeDirectory({
             setShowDeactivate(false);
           }}
           onClose={() => setShowDeactivate(false)}
+        />
+      )}
+
+      {employee && showEdit && (
+        <EditEmployeeModal
+          employee={employee}
+          offices={offices}
+          shifts={shifts}
+          onSave={async (id, patch) => {
+            onEmployeeUpdated(await updateEmployeeApi(id, patch));
+          }}
+          onClose={() => setShowEdit(false)}
         />
       )}
 

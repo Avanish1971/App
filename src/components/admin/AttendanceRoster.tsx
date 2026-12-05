@@ -35,7 +35,7 @@ interface AttendanceRosterProps {
 
 function getLiveWorkingMinutes(record?: AttendanceRecord): number {
   if (!record) return 0;
-  if (record.workingMinutes && record.workingMinutes > 0) return record.workingMinutes;
+  if (record.checkOutTime && record.workingMinutes && record.workingMinutes > 0) return record.workingMinutes;
   if (!record.checkInTime) return 0;
   const parseTime = (t: string): number | null => {
     const m = t.trim().match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?$/i);

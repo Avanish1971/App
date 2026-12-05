@@ -293,17 +293,7 @@ async function processPing(employeeId, ping) {
     if (rec.checkInTime && !rec.checkOutTime && ['PRESENT', 'ON_DUTY', 'ON_BREAK'].includes(rec.status)) {
       const inMin = parseClock(rec.checkInTime);
       if (inMin !== null) {
-        const liveMin = Math.max(0, minutesNowIST() - inMin - (rec.breakMinutes || 0));
-        if (rec.workingMinutes !== liveMin) {
-          rec.workingMinutes = liveMin;
-          if (typeof rec.save === 'function') await rec.save();
-        }
-      }
-    }
-    if (rec.checkInTime && !rec.checkOutTime && ['PRESENT', 'ON_DUTY', 'ON_BREAK'].includes(rec.status)) {
-      const inMin = parseClock(rec.checkInTime);
-      if (inMin !== null) {
-        const liveMin = Math.max(0, minutesNowIST() - inMin - (rec.breakMinutes || 0));
+        const liveMin = Math.max(0, minutesNowIST() - inMin);
         if (rec.workingMinutes !== liveMin) {
           rec.workingMinutes = liveMin;
           if (typeof rec.save === 'function') await rec.save();

@@ -1,5 +1,6 @@
 ﻿import { Avatar } from './Avatar';
 import { useState } from 'react';
+import { useAccess } from '../../lib/access';
 import { LeaveRequest, RegularizationRequest, ExpenseClaim } from '../../types';
 import { Check, X, Calendar, Clock, Receipt, CheckCircle2, AlertCircle } from 'lucide-react';
 import { formatINR } from '../../utils/payroll';
@@ -21,6 +22,7 @@ export function ApprovalCenter({
   onActionRegularization,
   onActionExpense,
 }: ApprovalCenterProps) {
+  const canAct = useAccess().can('approvals', 'edit'); // view-only ko approve / reject nahi
   const [activeTab, setActiveTab] = useState<'leaves' | 'reg' | 'expenses'>('leaves');
 
   const pendingLeaves = leaves.filter((l) => l.status === 'PENDING');
@@ -102,6 +104,7 @@ export function ApprovalCenter({
                     </p>
                   </div>
 
+                  {canAct && (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => onActionLeave(l.id, 'APPROVED')}
@@ -118,6 +121,7 @@ export function ApprovalCenter({
                       <span>Reject</span>
                     </button>
                   </div>
+                  )}
                 </div>
               ))
             )}
@@ -153,6 +157,7 @@ export function ApprovalCenter({
                     </p>
                   </div>
 
+                  {canAct && (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => onActionRegularization(r.id, 'APPROVED')}
@@ -169,6 +174,7 @@ export function ApprovalCenter({
                       <span>Reject</span>
                     </button>
                   </div>
+                  )}
                 </div>
               ))
             )}
@@ -204,6 +210,7 @@ export function ApprovalCenter({
                     </p>
                   </div>
 
+                  {canAct && (
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => onActionExpense(exp.id, 'APPROVED')}
@@ -220,6 +227,7 @@ export function ApprovalCenter({
                       <span>Reject</span>
                     </button>
                   </div>
+                  )}
                 </div>
               ))
             )}

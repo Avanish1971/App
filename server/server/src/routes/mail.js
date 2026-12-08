@@ -132,6 +132,7 @@ router.get('/account', wrap(async (req, res) => {
 }));
 
 router.put('/account', wrap(async (req, res) => {
+  if (req.auth.role !== 'admin') throw bad('Mail account sirf owner (admin) badal sakta hai', 403);
   const b = req.body || {};
   const email = String(b.email || '').trim();
   if (!H.isEmail(email)) throw bad('Sahi email address likho');
@@ -181,6 +182,7 @@ router.put('/account', wrap(async (req, res) => {
 }));
 
 router.delete('/account', wrap(async (req, res) => {
+  if (req.auth.role !== 'admin') throw bad('Mail account sirf owner (admin) hata sakta hai', 403);
   await MailAccount.deleteOne({ id: 'main' });
   res.json({ ok: true });
 }));

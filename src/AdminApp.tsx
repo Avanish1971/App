@@ -49,6 +49,9 @@ import { AdminDashboard } from './components/admin/AdminDashboard';
 import { AdminLoginGate } from './components/admin/AdminLoginGate';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { AdminLoadingScreen } from './components/admin/AdminLoadingScreen';
+import { AccessProvider, AccessInfo, OWNER_ACCESS, tokenRole } from './lib/access';
+import { getMyAccessApi } from './lib/api';
+import { Lock } from 'lucide-react';
 import { ShieldCheck, Radio } from 'lucide-react';
 
 // Admin website: pehle login page, login ke baad hi portal
@@ -72,6 +75,10 @@ export default function AdminApp() {
   const [loadProgress, setLoadProgress] = useState(0); // 0-100: kitne API call poore hue
   const [loadReady, setLoadReady] = useState(false); // saara data aa gaya (loading screen ki bar poori hone par panel khulta hai)
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Role & Access: ye login owner (admin) hai ya admin ka diya hua seemit access
+  const [access, setAccess] = useState<AccessInfo>(OWNER_ACCESS);
+  const [noAccess, setNoAccess] = useState(false);
+  const accessRef = useRef<AccessInfo>(OWNER_ACCESS);
 
   // Logout / token expire par purana data screen se hata do
   const resetData = () => {
@@ -86,6 +93,9 @@ export default function AdminApp() {
     setPolicy(null);
     setPayrollRun(null);
     setLoadError(null);
+    setNoAccess(false);
+    setAccess(OWNER_ACCESS);
+    accessRef.current = OWNER_ACCESS;
     setIsLoading(true);
   };
 
@@ -122,6 +132,27 @@ export default function AdminApp() {
             setLoadProgress(Math.round((doneCalls / TOTAL_CALLS) * 100));
             return v;
           });
+        // Pehle pata karo ye login kaun hai aur use kya-kya mila hai
+        let me: AccessInfo;
+        try {
+          me = await getMyAccessApi();
+        } catch (e) {
+          // Purana server (Role & Access nahi) ho to owner maano. Staff token ho to galti dikhao.
+          if (tokenRole(getToken('admin')) === 'staff') throw e;
+          me = OWNER_ACCESS;
+        }
+        setAccess(me);
+        accessRef.current = me;
+        const has = (...m: string[]) => me.role === 'owner' || m.some((x) => Boolean(me.permissions[x]));
+        if (!has(...Object.keys(me.permissions))) {
+          // Is login ko abhi koi hissa nahi diya gaya
+          setNoAccess(true);
+          setLoadProgress(100);
+          setLoadReady(true);
+          return;
+        }
+        setNoAccess(false);
+        const none = <T,>(v: T): Promise<T> => Promise.resolve(v);
         const [
           officesData,
           shiftsData,
@@ -136,11 +167,11 @@ export default function AdminApp() {
           track(getOffices()),
           track(getShifts()),
           track(getEmployees()),
-          track(getAttendance()),
-          track(getLeaves()),
-          track(getRegularizations()),
-          track(getExpenses()),
-          track(getAuditLogs()),
+          track(has('roster', 'monthly', 'map', 'visits', 'employees', 'approvals') ? getAttendance() : none([])),
+          track(has('approvals') ? getLeaves() : none([])),
+          track(has('approvals') ? getRegularizations() : none([])),
+          track(has('approvals') ? getExpenses() : none([])),
+          track(has('audit') ? getAuditLogs() : none([])),
           track(getPolicy()),
         ]);
 
@@ -175,7 +206,9 @@ export default function AdminApp() {
     if (!authed || isLoading || loadError) return;
     const timer = setInterval(async () => {
       try {
-        const [att, emps] = await Promise.all([getAttendance(), getEmployees()]);
+        const me = accessRef.current;
+        const needAtt = me.role === 'owner' || ['roster', 'monthly', 'map', 'visits', 'employees', 'approvals'].some((m) => me.permissions[m]);
+        const [att, emps] = await Promise.all([needAtt ? getAttendance() : Promise.resolve([]), getEmployees()]);
         setAttendanceRecords(att);
         setEmployees(emps);
       } catch {
@@ -460,18 +493,32 @@ export default function AdminApp() {
     );
   }
 
+  if (noAccess) {
+    return (
+      <div className="min-h-screen bg-slate-50 flex items-center justify-center p-6">
+        <div className="max-w-md text-center space-y-3 bg-white border border-slate-200 rounded-2xl p-8 shadow-sm">
+          <Lock className="w-10 h-10 mx-auto text-slate-300" />
+          <div className="text-sm font-bold text-slate-900">Abhi aapko koi hissa nahi diya gaya</div>
+          <p className="text-xs text-slate-500">Admin ne aapke login ko abhi kisi section ka access nahi diya. Admin se "Role & Access" me access dene ko kaho.</p>
+          <button onClick={handleLogout} className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-xl">Logout</button>
+        </div>
+      </div>
+    );
+  }
+
   if (!policy || !payrollRun) return null;
 
   // ---- ADMIN VIEW (default, web) ----
   return (
+    <AccessProvider value={access}>
     <div className="min-h-screen bg-gradient-to-b from-blue-50 via-white to-slate-50 text-slate-800 flex flex-col font-sans">
       <UpdateBanner />
       {/* Locked Clean Web Header - No Mode Switchers / No Simulators */}
       <header className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200 shadow-sm px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
         <div
           className="flex items-center gap-3 cursor-pointer rounded-xl hover:bg-slate-50 -ml-2 pl-2 pr-3 py-1 transition-colors"
-          onClick={() => setShowCompany(true)}
-          title="Company profile (naam, logo, Company Code)"
+          onClick={() => access.role === 'owner' && setShowCompany(true)}
+          title={access.role === 'owner' ? 'Company profile (naam, logo, Company Code)' : companyName}
           role="button"
         >
           {companyLogo ? (
@@ -506,7 +553,7 @@ export default function AdminApp() {
           </div>
           <div className="hidden sm:flex items-center bg-slate-50 p-2 rounded-xl border border-slate-200 text-xs text-indigo-700 font-semibold gap-2">
             <ShieldCheck className="w-4 h-4 text-emerald-600" />
-            <span>Super Admin Access Active</span>
+            <span>{access.role === 'owner' ? 'Super Admin Access Active' : `${access.position} Access`}</span>
           </div>
         </div>
       </header>
@@ -544,5 +591,6 @@ export default function AdminApp() {
       {showCompany && <CompanyProfileModal onClose={() => setShowCompany(false)} onEmployeesChanged={() => getEmployees().then(setEmployees).catch(() => {})} />}
       <LiveToasts toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
     </div>
+    </AccessProvider>
   );
 }

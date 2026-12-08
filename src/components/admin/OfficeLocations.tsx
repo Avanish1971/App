@@ -1,3 +1,4 @@
+import { useAccess } from '../../lib/access';
 import { useState } from 'react';
 import { Office, Employee } from '../../types';
 import { OfficeInput } from '../../lib/api';
@@ -48,6 +49,7 @@ const inputCls =
 const labelCls = 'block text-[11px] font-semibold text-slate-700 mb-1';
 
 export function OfficeLocations({ offices, employees, onAddOffice, onUpdateOffice, onDeleteOffice }: OfficeLocationsProps) {
+  const canEdit = useAccess().can('locations', 'edit'); // view-only ko office jodna / badalna / hatana nahi
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
@@ -177,6 +179,7 @@ export function OfficeLocations({ offices, employees, onAddOffice, onUpdateOffic
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">Apne office ki location aur radius yahan set karo.</p>
           </div>
+          {canEdit && (
           <button
             onClick={openAdd}
             className="px-4 py-2 bg-gradient-to-r from-blue-500 to-emerald-500 hover:opacity-90 text-white text-xs font-bold rounded-xl flex items-center gap-1.5 shadow-md shadow-blue-500/20"
@@ -184,6 +187,7 @@ export function OfficeLocations({ offices, employees, onAddOffice, onUpdateOffic
             <Plus className="w-4 h-4" />
             <span>Add Office Location</span>
           </button>
+          )}
         </div>
         <div className="bg-sky-50 border border-sky-100 rounded-xl p-3 text-[11px] text-slate-600 flex gap-2">
           <Info className="w-4 h-4 text-sky-600 shrink-0 mt-0.5" />
@@ -358,6 +362,7 @@ export function OfficeLocations({ offices, employees, onAddOffice, onUpdateOffic
                     <ExternalLink className="w-3 h-3" />
                     <span>Map par dekho</span>
                   </a>
+                  {canEdit && (
                   <div className="flex items-center gap-2">
                     <button onClick={() => openEdit(o)} className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold rounded-lg flex items-center gap-1">
                       <Pencil className="w-3 h-3" />
@@ -368,6 +373,7 @@ export function OfficeLocations({ offices, employees, onAddOffice, onUpdateOffic
                       <span>Delete</span>
                     </button>
                   </div>
+                  )}
                 </div>
               </div>
             );

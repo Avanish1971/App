@@ -51,7 +51,7 @@ router.get('/logo', async (req, res) => {
   }
 });
 
-router.get('/', requireRole('admin', 'employee'), async (req, res) => {
+router.get('/', requireRole('admin', 'staff', 'employee'), async (req, res) => {
   try {
     const c = await Company.findOne({ id: req.auth.companyId });
     if (!c) return res.status(404).json({ error: 'Company nahi mili' });

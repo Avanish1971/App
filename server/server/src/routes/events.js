@@ -6,7 +6,7 @@ const { addClient, write } = require('../utils/realtime');
 // GET /api/events?token=...  -> live stream (EventSource header nahi bhej sakta, isliye token URL me)
 router.get('/', (req, res) => {
   const auth = verify(String(req.query.token || ''));
-  if (!auth || !auth.companyId || !['admin', 'employee'].includes(auth.role)) {
+  if (!auth || !auth.companyId || !['admin', 'staff', 'employee'].includes(auth.role)) {
     return res.status(401).json({ error: 'Login zaroori hai' });
   }
 

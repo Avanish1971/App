@@ -71,6 +71,32 @@ async function audit(action, employee, details) {
 }
 
 // GET /api/employees - sab employees
+// Staff (admin ka diya hua access) ko login password / ID kabhi nahi milta, kisi bhi response me.
+// Pehchan / bank / salary tabhi jab uske paas Employee Details (ya salary ke liye Salary Slip) ka access ho.
+function forStaff(employee, perms) {
+  const e = employee.toObject ? employee.toObject() : { ...employee };
+  const has = (m) => Boolean(perms && perms[m]);
+  delete e.password;
+  delete e.loginId;
+  if (!has('employees')) {
+    for (const k of ['aadhaar', 'pan', 'uan', 'education', 'deactivationReason']) delete e[k];
+    if (!has('salaryslip')) {
+      for (const k of ['bankAccount', 'bankName', 'ifsc', 'ctcAnnual', 'basicMonthly', 'hraMonthly', 'specialAllowanceMonthly', 'trainingStipendMonthly']) delete e[k];
+    }
+  }
+  return e;
+}
+router.use((req, res, next) => {
+  if (!req.portal) return next();
+  const send = res.json.bind(res);
+  res.json = (body) => {
+    const fix = (o) => (o && typeof o === 'object' && o.empId !== undefined ? forStaff(o, req.portal.permissions) : o);
+    return send(Array.isArray(body) ? body.map(fix) : fix(body));
+  };
+  next();
+});
+
+// GET /api/employees - sab employees
 router.get('/', async (req, res) => {
   try {
     res.json(await Employee.find().sort({ empId: 1 }));
@@ -351,6 +377,7 @@ router.put('/:id', async (req, res) => {
 // confirm me us employee ki sahi Employee ID (jaise ACME-1010) dena zaroori hai, taaki galti se delete na ho.
 router.delete('/:id', async (req, res) => {
   try {
+    if (req.auth.role !== 'admin') return res.status(403).json({ error: 'Employee delete sirf owner (admin) kar sakta hai' });
     const employee = await Employee.findOne({ id: req.params.id });
     if (!employee) return res.status(404).json({ error: 'Employee nahi mila' });
 

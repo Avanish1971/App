@@ -8,6 +8,7 @@ import {
 } from '../../lib/api';
 import { DOC_TYPE_LABELS, readFileAsBase64, formatBytes } from '../../lib/files';
 import { FilePicker } from './FilePicker';
+import { useAccess } from '../../lib/access';
 import { FileText, Eye, Trash2, CheckCircle2, XCircle, Upload, Loader2 } from 'lucide-react';
 
 interface EmployeeDocumentsProps {
@@ -36,6 +37,7 @@ function Row({ label, value, hasFile }: { label: string; value?: string; hasFile
 
 // Employee ke numbers + database me save hui files (dekho / hatao / nayi upload karo)
 export function EmployeeDocuments({ employee }: EmployeeDocumentsProps) {
+  const canEdit = useAccess().can('employees', 'edit'); // view-only ko upload / delete nahi
   const [docs, setDocs] = useState<EmployeeDocument[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [type, setType] = useState<EmployeeDocType>('AADHAAR');
@@ -142,14 +144,17 @@ export function EmployeeDocuments({ employee }: EmployeeDocumentsProps) {
               <button onClick={() => open(d)} className="p-1.5 text-slate-500 hover:text-indigo-600 rounded-lg hover:bg-indigo-50" title="Dekho / Download" aria-label="View">
                 <Eye className="w-4 h-4" />
               </button>
+              {canEdit && (
               <button onClick={() => remove(d)} className="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-rose-50" title="Delete" aria-label="Delete">
                 <Trash2 className="w-4 h-4" />
               </button>
+              )}
             </div>
           ))
         )}
       </div>
 
+      {canEdit && (
       <div className="border-t border-slate-100 pt-3 space-y-2">
         <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wide">Nayi file upload karo</div>
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-start">
@@ -187,6 +192,7 @@ export function EmployeeDocuments({ employee }: EmployeeDocumentsProps) {
         </div>
         {error && <div className="text-[11px] text-rose-700 bg-rose-50 border border-rose-200 rounded-lg p-2">{error}</div>}
       </div>
+      )}
     </div>
   );
 }

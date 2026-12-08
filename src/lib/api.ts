@@ -409,3 +409,16 @@ export async function downloadMailAttachmentApi(folder: string, uid: number, ind
   }
   return res.blob();
 }
+
+// ---- Role & Access (admin kisko portal ka kaunsa hissa de) ----
+import type { AccessInfo, PortalUser, PermissionMap } from './access';
+export const getMyAccessApi = () => request<AccessInfo>('/api/access/me');
+export const getPortalUsersApi = () => request<PortalUser[]>('/api/access/users');
+export const suggestPortalEmailApi = (position: string) =>
+  request<{ email: string }>(`/api/access/suggest-email?position=${encodeURIComponent(position)}`);
+export const createPortalUserApi = (data: { employeeId: string; position: string; email: string; permissions: PermissionMap }) =>
+  request<{ user: PortalUser; password: string }>('/api/access/users', { method: 'POST', body: JSON.stringify(data) });
+export const updatePortalUserApi = (id: string, data: { position?: string; status?: 'ACTIVE' | 'DISABLED'; permissions?: PermissionMap }) =>
+  request<PortalUser>(`/api/access/users/${id}`, { method: 'PUT', body: JSON.stringify(data) });
+export const resetPortalPasswordApi = (id: string) => request<{ password: string }>(`/api/access/users/${id}/reset-password`, { method: 'POST' });
+export const deletePortalUserApi = (id: string) => request<{ ok: boolean }>(`/api/access/users/${id}`, { method: 'DELETE' });

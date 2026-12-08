@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const Employee = require('../models/Employee');
 const Company = require('../models/Company');
+const PortalUser = require('../models/PortalUser');
 const { ensureDefaultShifts } = require('../utils/defaultShifts');
 const { sign, safeEqual } = require('../utils/token');
 const { hashPassword, verifyPassword } = require('../utils/password');
@@ -120,8 +121,23 @@ router.post('/admin-login', async (req, res) => {
     const company = await Company.findOne({ adminEmail: email });
     const ok = company ? await verifyPassword(password, company.passwordHash) : (await verifyPassword(password, 'x'), false);
     if (!ok) {
-      recordFail(key);
-      return res.status(401).json({ error: 'Email ya password galat hai' });
+      // Owner nahi to shayad ye admin ka diya hua seemit access (Role & Access) wala login hai
+      const staff = company ? null : await runUnscoped(async () => await PortalUser.findOne({ email }));
+      const staffOk = staff ? await verifyPassword(password, staff.passwordHash) : false;
+      if (!staffOk) {
+        recordFail(key);
+        return res.status(401).json({ error: 'Email ya password galat hai' });
+      }
+      if (staff.status !== 'ACTIVE') return res.status(403).json({ error: 'Aapka access band kar diya gaya hai. Admin se baat karo.' });
+      attempts.delete(key);
+      await runWithTenant(staff.companyId, async () => {
+        await PortalUser.updateOne({ id: staff.id }, { $set: { lastLoginAt: new Date().toISOString() } });
+      });
+      const sc = await Company.findOne({ id: staff.companyId }, 'name code');
+      return res.json({
+        token: sign({ role: 'staff', companyId: staff.companyId, portalUserId: staff.id, sub: staff.email }, ADMIN_TTL),
+        company: sc ? { name: sc.name, code: sc.code } : undefined,
+      });
     }
     attempts.delete(key);
     res.json({

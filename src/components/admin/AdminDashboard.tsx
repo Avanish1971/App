@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import { useAccess } from '../../lib/access';
+import { RoleAccessPanel } from './RoleAccessPanel';
+import { Lock } from 'lucide-react';
 import { pushLayer, resetLayers, useBackClose } from '../../lib/backStack';
 import { Avatar } from './Avatar';
 import {
@@ -116,7 +119,11 @@ export function AdminDashboard({
   onDeleteEmployee,
   onLogout,
 }: AdminDashboardProps) {
-  const [activeTab, setActiveTab] = useState<AdminTab>('map');
+  const { access, isOwner, can, canAny } = useAccess();
+  // Pehli tab wahi jo is login ko mili ho (owner ko 'map')
+  const TAB_ORDER: AdminTab[] = ['map', 'roster', 'employees', 'monthly', 'salaryslip', 'idcard', 'messages', 'visits', 'locations', 'approvals', 'mail', 'policy', 'audit'];
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => (isOwner ? 'map' : TAB_ORDER.find((t) => can(t)) || 'map'));
+  const tabAllowed = activeTab === 'access' ? isOwner : can(activeTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [directoryEmployeeId, setDirectoryEmployeeId] = useState<string | null>(null);
   const [showAddEmployeeModal, setShowAddEmployeeModal] = useState(false);
@@ -189,11 +196,11 @@ export function AdminDashboard({
 
         <div className="flex items-center gap-3">
           <div className="text-right text-xs hidden sm:block">
-            <div className="font-semibold text-slate-900">HR & Operations Manager</div>
-            <div className="text-slate-500 font-mono text-[11px]">Sneha Kulkarni</div>
+            <div className="font-semibold text-slate-900">{isOwner ? 'HR & Operations Manager' : access.position}</div>
+            <div className="text-slate-500 font-mono text-[11px]">{isOwner ? 'Sneha Kulkarni' : access.name}</div>
           </div>
           <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center font-bold text-white text-sm shadow-md">
-            SK
+            {isOwner ? 'SK' : (access.name || '?').split(' ').map((w) => w[0]).slice(0, 2).join('').toUpperCase()}
           </div>
 
           <button
@@ -207,7 +214,7 @@ export function AdminDashboard({
       </div>
 
       {/* Top KPI Cards: total, present, WFO, field, aaye nahi, bahar, late, half day... */}
-      {activeTab !== 'mail' && (<KpiCards
+      {activeTab !== 'mail' && activeTab !== 'access' && canAny('employees', 'roster', 'monthly', 'map') && (<KpiCards
         employees={employees}
         attendanceRecords={attendanceRecords}
         leaves={leaves}
@@ -215,7 +222,17 @@ export function AdminDashboard({
         pendingApprovals={pendingApprovalsCount}
       />)}
 
+      {/* Is login ko jo hissa nahi mila uska message */}
+      {!tabAllowed && (
+        <div className="bg-white border border-slate-200 rounded-2xl p-10 text-center space-y-2">
+          <Lock className="w-10 h-10 mx-auto text-slate-300" />
+          <div className="text-sm font-bold text-slate-800">Is hisse ka access aapko nahi diya gaya</div>
+          <div className="text-xs text-slate-500">Zaroorat ho to admin se "Role & Access" me access dene ko kaho.</div>
+        </div>
+      )}
+
       {/* Tab Panels */}
+      {tabAllowed && (
       <div>
         {activeTab === 'map' && (
           <GeofenceMap
@@ -311,7 +328,10 @@ export function AdminDashboard({
         )}
 
         {activeTab === 'audit' && <AuditLogViewer logs={auditLogs} />}
+
+        {activeTab === 'access' && <RoleAccessPanel employees={employees} />}
       </div>
+      )}
 
       {/* Staff Audit Inspection Modal */}
       {inspectAuditEmployee && (

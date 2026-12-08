@@ -27,7 +27,8 @@ const photosRouter = require('./routes/photos');
 const slipDownloadRouter = require('./routes/slipDownload');
 const eventsRouter = require('./routes/events');
 const mailRouter = require('./routes/mail');
-const { requireRole, attendanceGuard, requestsGuard, tenantScope } = require('./middleware/auth');
+const accessRouter = require('./routes/access');
+const { requireRole, guard, attendanceGuard, requestsGuard, tenantScope } = require('./middleware/auth');
 const { migrate } = require('./utils/migrate');
 
 const app = express();
@@ -40,6 +41,9 @@ app.use((req, res, next) => (DOC_ROUTE.test(req.path) ? next() : smallJson(req, 
 app.get('/api/health', (req, res) => res.json({ status: 'ok', message: 'location_app API running' }));
 
 const admin = requireRole('admin');
+// Role & Access: admin (owner) hamesha andar. Admin ka diya hua staff sirf wahi jo uski permissions me hai.
+const can = (...modules) => guard({ read: modules, write: modules });
+const canView = (...read) => (...write) => guard({ read, write });
 app.use('/api/auth', authRouter);
 app.use('/api/slip-download', slipDownloadRouter);
 app.use('/api/photos', photosRouter);
@@ -47,22 +51,23 @@ app.use('/api/company', companyRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/me/client-visits', requireRole('employee'), express.json({ limit: '6mb' }));
 app.use('/api/me', requireRole('employee'), tenantScope, meRouter);
-app.use('/api/messages', admin, tenantScope, messagesRouter);
-app.use('/api/mail', admin, express.json({ limit: '30mb' }), tenantScope, mailRouter);
-app.use('/api/client-visits', admin, tenantScope, clientVisitsRouter);
-app.use('/api/employees/:id/documents', admin, express.json({ limit: '6mb' }), tenantScope, employeeDocumentsRouter);
-app.use('/api/employees/:id/photo', admin, express.json({ limit: '3mb' }), tenantScope, employeePhotoRouter);
-app.use('/api/employees/:id/salary-slips', admin, express.json({ limit: '6mb' }), tenantScope, salarySlipsRouter);
-app.use('/api/salary-slips', admin, tenantScope, salarySlipsAllRouter);
-app.use('/api/employees', admin, tenantScope, employeesRouter);
-app.use('/api/offices', admin, tenantScope, officesRouter);
-app.use('/api/shifts', admin, tenantScope, shiftsRouter);
+app.use('/api/access', accessRouter);
+app.use('/api/messages', can('messages'), tenantScope, messagesRouter);
+app.use('/api/mail', can('mail'), express.json({ limit: '30mb' }), tenantScope, mailRouter);
+app.use('/api/client-visits', canView('visits', 'employees')('visits'), tenantScope, clientVisitsRouter);
+app.use('/api/employees/:id/documents', can('employees'), express.json({ limit: '6mb' }), tenantScope, employeeDocumentsRouter);
+app.use('/api/employees/:id/photo', can('employees'), express.json({ limit: '3mb' }), tenantScope, employeePhotoRouter);
+app.use('/api/employees/:id/salary-slips', canView('salaryslip', 'employees')('salaryslip'), express.json({ limit: '6mb' }), tenantScope, salarySlipsRouter);
+app.use('/api/salary-slips', can('salaryslip'), tenantScope, salarySlipsAllRouter);
+app.use('/api/employees', canView('*')('employees'), tenantScope, employeesRouter);
+app.use('/api/offices', canView('*')('locations'), tenantScope, officesRouter);
+app.use('/api/shifts', canView('*')('policy'), tenantScope, shiftsRouter);
 app.use('/api/attendance', attendanceGuard, tenantScope, attendanceRouter);
 app.use('/api/leaves', requestsGuard, tenantScope, leavesRouter);
 app.use('/api/regularizations', requestsGuard, tenantScope, regularizationsRouter);
-app.use('/api/expenses', admin, tenantScope, expensesRouter);
-app.use('/api/audit-logs', admin, tenantScope, auditLogsRouter);
-app.use('/api/policy', admin, tenantScope, policyRouter);
+app.use('/api/expenses', can('approvals'), tenantScope, expensesRouter);
+app.use('/api/audit-logs', canView('audit')('*'), tenantScope, auditLogsRouter);
+app.use('/api/policy', canView('*')('policy'), tenantScope, policyRouter);
 
 app.get('/', (req, res) => res.json({ status: 'GeoAttend API Server Online' }));
 

@@ -1,3 +1,4 @@
+import { useAccess } from '../../lib/access';
 import { useState } from 'react';
 import { AttendancePolicy, Shift } from '../../types';
 import { Sliders, Shield, Clock, CheckCircle2, Save, AlertCircle } from 'lucide-react';
@@ -9,6 +10,7 @@ interface ShiftPolicySettingsProps {
 }
 
 export function ShiftPolicySettings({ policy, shifts, onSavePolicy }: ShiftPolicySettingsProps) {
+  const canEdit = useAccess().can('policy', 'edit'); // view-only ko rules badalna nahi
   const [formData, setFormData] = useState<AttendancePolicy>(policy);
   const [saved, setSaved] = useState(false);
 
@@ -29,6 +31,7 @@ export function ShiftPolicySettings({ policy, shifts, onSavePolicy }: ShiftPolic
           </p>
         </div>
 
+        {canEdit && (
         <button
           onClick={handleSubmit}
           className="flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-xs font-bold shadow-md shadow-indigo-600/30 transition-all"
@@ -36,9 +39,11 @@ export function ShiftPolicySettings({ policy, shifts, onSavePolicy }: ShiftPolic
           {saved ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-200" /> : <Save className="w-3.5 h-3.5" />}
           <span>{saved ? 'Policy Saved & Deployed' : 'Save & Deploy Policy'}</span>
         </button>
+        )}
       </div>
 
       <form onSubmit={handleSubmit} className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
+        <fieldset disabled={!canEdit} className="contents">
         {/* Geofence & Location Thresholds */}
         <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-4">
           <div className="flex items-center gap-2 text-indigo-600 font-bold uppercase tracking-wider text-[11px]">
@@ -161,6 +166,7 @@ export function ShiftPolicySettings({ policy, shifts, onSavePolicy }: ShiftPolic
             />
           </div>
         </div>
+        </fieldset>
       </form>
     </div>
   );

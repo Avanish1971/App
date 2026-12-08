@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Avatar } from './Avatar';
 import { Employee, AdminMessage } from '../../types';
 import { getMessagesApi, sendMessageApi } from '../../lib/api';
+import { useAccess } from '../../lib/access';
 import { useLiveEvents } from '../../lib/realtime';
 import { Send, Users, User, Search, CheckCheck, Megaphone } from 'lucide-react';
 
@@ -14,6 +15,7 @@ function formatWhen(iso: string) {
 }
 
 export function MessageCenter({ employees }: { employees: Employee[] }) {
+  const canSendMessages = useAccess().can('messages', 'edit'); // view-only ko sirf bheje hue messages
   const [messages, setMessages] = useState<AdminMessage[]>([]);
   const [loading, setLoading] = useState(true);
   const [text, setText] = useState('');
@@ -71,6 +73,8 @@ export function MessageCenter({ employees }: { employees: Employee[] }) {
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-5 gap-5">
+      {canSendMessages && (
+      <>
       {/* Compose */}
       <div className="xl:col-span-2 bg-white border border-slate-200 rounded-2xl p-5 shadow-xl space-y-4 self-start">
         <div>
@@ -159,9 +163,11 @@ export function MessageCenter({ employees }: { employees: Employee[] }) {
           {sending ? 'Bhej raha hai…' : mode === 'ALL' ? 'Sabko Bhejo' : `${selected.length} employee ko bhejo`}
         </button>
       </div>
+      </>
+      )}
 
       {/* History */}
-      <div className="xl:col-span-3 bg-white border border-slate-200 rounded-2xl p-5 shadow-xl space-y-3">
+      <div className={`${canSendMessages ? 'xl:col-span-3' : 'xl:col-span-5'} bg-white border border-slate-200 rounded-2xl p-5 shadow-xl space-y-3`}>
         <div className="flex items-center gap-2">
           <Megaphone className="w-4 h-4 text-indigo-600" />
           <h3 className="font-bold text-slate-900 text-base">Bheje hue Messages</h3>

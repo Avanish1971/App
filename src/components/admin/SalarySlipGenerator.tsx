@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FileText, History, Plus, X, Download, Pencil, Trash2, Eye, Loader2, CheckCircle2, Search } from 'lucide-react';
 import type { Employee, SalarySlip, SlipDetails, SlipLine } from '../../types';
+import { useAccess } from '../../lib/access';
 import { uploadSalarySlipApi, getAllSalarySlipsApi, deleteSalarySlipApi, fetchEmployeeSalarySlipBlob } from '../../lib/api';
 import { buildSalarySlipPdf, pdfToBase64, monthLabel, money, sumLines, amountInWords, fmtDMY } from '../../utils/salarySlipPdf';
 
@@ -90,7 +91,8 @@ function saveBlob(blob: Blob, name: string) {
 }
 
 export function SalarySlipGenerator({ employees }: Props) {
-  const [view, setView] = useState<'generate' | 'history'>('generate');
+  const canEdit = useAccess().can('salaryslip', 'edit'); // view-only ko slip banana / badalna / hatana nahi
+  const [view, setView] = useState<'generate' | 'history'>(canEdit ? 'generate' : 'history');
   const [form, setForm] = useState<FormState>(blankForm);
   const [month, setMonth] = useState(thisMonth());
   const [slips, setSlips] = useState<SalarySlip[]>([]);
@@ -333,12 +335,12 @@ export function SalarySlipGenerator({ employees }: Props) {
           <p className="text-xs text-slate-500">Details bharo, Generate dabao, PDF slip ban jaayegi. Slip employee ke app me bhi dikhegi.</p>
         </div>
         <div className="inline-flex gap-1 bg-slate-100 p-1 rounded-xl">
-          {tabBtn('generate', 'Generate Slip', FileText)}
+          {canEdit && tabBtn('generate', 'Generate Slip', FileText)}
           {tabBtn('history', `History (${slips.length})`, History)}
         </div>
       </div>
 
-      {view === 'generate' && (
+      {canEdit && view === 'generate' && (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
           {/* Form */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 space-y-5">
@@ -561,14 +563,16 @@ export function SalarySlipGenerator({ employees }: Props) {
                               <button type="button" disabled={busy} onClick={() => downloadSlip(s)} title="Download" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-indigo-700 disabled:opacity-40">
                                 <Download className="w-4 h-4" />
                               </button>
-                              {s.details && (
+                              {canEdit && s.details && (
                                 <button type="button" disabled={busy} onClick={() => editSlip(s)} title="Edit" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-indigo-700 disabled:opacity-40">
                                   <Pencil className="w-4 h-4" />
                                 </button>
                               )}
+                              {canEdit && (
                               <button type="button" disabled={busy} onClick={() => deleteSlip(s)} title="Delete" className="p-1.5 rounded-lg text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40">
                                 <Trash2 className="w-4 h-4" />
                               </button>
+                              )}
                             </div>
                           </td>
                         </tr>

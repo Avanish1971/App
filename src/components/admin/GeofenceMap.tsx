@@ -1,3 +1,4 @@
+import { useAccess } from '../../lib/access';
 import { useState } from 'react';
 import { Avatar } from './Avatar';
 import { Office, Employee, AttendanceRecord } from '../../types';
@@ -17,6 +18,7 @@ export function GeofenceMap({
   attendanceRecords,
   onUpdateOfficeRadius,
 }: GeofenceMapProps) {
+  const canEditRadius = useAccess().can('locations', 'edit'); // radius badalna Office Locations ka edit access maangta hai
   const [selectedOfficeId, setSelectedOfficeId] = useState<string>(offices && offices.length > 0 ? offices[0].id : '');
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string | null>(null);
 
@@ -211,6 +213,7 @@ export function GeofenceMap({
                 max="300"
                 step="10"
                 value={activeOffice.radiusMeters}
+                disabled={!canEditRadius}
                 onChange={(e) => onUpdateOfficeRadius(activeOffice.id, Number(e.target.value))}
                 className="w-full accent-indigo-500 cursor-pointer"
               />

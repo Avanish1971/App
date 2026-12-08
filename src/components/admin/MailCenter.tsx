@@ -10,6 +10,7 @@ import {
 } from '../../lib/api';
 import { saveBlobToDevice } from '../../lib/saveFile';
 import { useCompany } from '../../lib/useCompany';
+import { useAccess } from '../../lib/access';
 import { MailSetup } from './mail/MailSetup';
 import { MailCompose, ComposeInit, MailContact } from './mail/MailCompose';
 import { MailBody } from './mail/MailBody';
@@ -23,6 +24,8 @@ const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message
 
 export function MailCenter({ employees }: { employees: Employee[] }) {
   const company = useCompany();
+  const { isOwner, can } = useAccess();
+  const canSend = can('mail', 'edit'); // view-only ko sirf padhna: compose / reply / delete / star nahi
   const [account, setAccount] = useState<MailAccountInfo | null>(null);
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountError, setAccountError] = useState('');
@@ -269,6 +272,15 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
       </div>
     );
   }
+  if (!connected && !isOwner) {
+    return (
+      <div className="max-w-xl mx-auto bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
+        <Mail className="w-10 h-10 mx-auto text-slate-300" />
+        <div className="text-sm font-bold text-slate-800">Company ka mail account abhi connect nahi hua</div>
+        <div className="text-xs text-slate-500">Owner (admin) ko pehle Email tab me account connect karna hoga.</div>
+      </div>
+    );
+  }
   if (!connected || showSetup) {
     return (
       <MailSetup
@@ -325,30 +337,34 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
       <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden flex" style={{ height: 'calc(100vh - 8.5rem)', minHeight: 560 }}>
         {/* Folders */}
         <aside className="hidden lg:flex w-56 shrink-0 flex-col gap-1 border-r border-slate-200 bg-slate-50/70 p-3 overflow-y-auto">
+          {canSend && (
           <button onClick={newMail} className="flex items-center justify-center gap-2 px-4 py-3 mb-2 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-bold shadow-md shadow-indigo-600/20">
             <Pencil className="w-4 h-4" /> Compose
           </button>
+          )}
           {folders.map((f) => (
             <FolderButton key={f.path} f={f} />
           ))}
           <div className="mt-auto pt-3 border-t border-slate-200">
             <div className="text-[10px] text-slate-500 truncate px-1" title={account?.email}>{account?.email}</div>
+            {isOwner && (
             <button onClick={() => setShowSetup(true)} className="mt-1 w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
               <Settings className="w-3.5 h-3.5" /> Mail account
             </button>
+            )}
           </div>
         </aside>
 
         {/* List */}
         <section className={`${openUid !== null ? 'hidden lg:flex' : 'flex'} flex-col w-full lg:w-[380px] shrink-0 border-r border-slate-200 min-w-0`}>
           <div className="lg:hidden flex items-center gap-2 p-2 border-b border-slate-200">
-            <button onClick={newMail} className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600 text-white text-xs font-bold"><Pencil className="w-3.5 h-3.5" /> Compose</button>
+            {canSend && <button onClick={newMail} className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-indigo-600 text-white text-xs font-bold"><Pencil className="w-3.5 h-3.5" /> Compose</button>}
             <div className="flex gap-1.5 overflow-x-auto flex-1">
               {folders.map((f) => (
                 <FolderButton key={f.path} f={f} compact />
               ))}
             </div>
-            <button onClick={() => setShowSetup(true)} className="shrink-0 p-2 text-slate-500" title="Mail account"><Settings className="w-4 h-4" /></button>
+            {isOwner && <button onClick={() => setShowSetup(true)} className="shrink-0 p-2 text-slate-500" title="Mail account"><Settings className="w-4 h-4" /></button>}
           </div>
 
           <div className="flex items-center gap-2 p-2.5 border-b border-slate-200">
@@ -386,7 +402,7 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
                 <div>{listError}</div>
                 <div className="flex gap-2">
                   <button onClick={() => loadList()} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold">Phir try karo</button>
-                  <button onClick={() => setShowSetup(true)} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold">Account settings</button>
+                  {isOwner && <button onClick={() => setShowSetup(true)} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold">Account settings</button>}
                 </div>
               </div>
             )}
@@ -419,8 +435,8 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
                     </div>
                   </div>
                   <button
-                    onClick={(e) => { e.stopPropagation(); toggleStar(m.uid, m.flagged); }}
-                    className="p-1 shrink-0 mt-0.5"
+                    onClick={(e) => { e.stopPropagation(); if (canSend) toggleStar(m.uid, m.flagged); }}
+                    className={`p-1 shrink-0 mt-0.5 ${canSend ? '' : 'cursor-default'}`}
                     title={m.flagged ? 'Star hatao' : 'Star lagao'}
                   >
                     <Star className={`w-4 h-4 ${m.flagged ? 'fill-amber-400 text-amber-400' : 'text-slate-300 hover:text-slate-500'}`} />
@@ -442,9 +458,14 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
             <>
               <div className="flex items-center gap-1 px-3 py-2 border-b border-slate-200 flex-wrap">
                 <button onClick={closeReader} className="lg:hidden p-2 rounded-full hover:bg-slate-100 text-slate-600" title="Wapas"><ArrowLeft className="w-4 h-4" /></button>
+                {canSend && (
+                <>
                 <button disabled={!detail} onClick={() => startReply(false)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><Reply className="w-4 h-4" /> Reply</button>
                 <button disabled={!detail} onClick={() => startReply(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><ReplyAll className="w-4 h-4" /> <span className="hidden sm:inline">Reply all</span></button>
                 <button disabled={!detail} onClick={startForward} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-40"><Forward className="w-4 h-4" /> <span className="hidden sm:inline">Forward</span></button>
+                </>
+                )}
+                {canSend && (
                 <div className="ml-auto flex items-center">
                   <button disabled={!detail} onClick={() => detail && toggleStar(detail.uid, detail.flagged)} className="p-2 rounded-full hover:bg-slate-100 disabled:opacity-40" title="Star">
                     <Star className={`w-4 h-4 ${detail?.flagged ? 'fill-amber-400 text-amber-400' : 'text-slate-500'}`} />
@@ -452,6 +473,7 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
                   <button disabled={!detail} onClick={markUnread} className="p-2 rounded-full hover:bg-slate-100 text-slate-500 disabled:opacity-40" title="Unread mark karo"><MailX className="w-4 h-4" /></button>
                   <button disabled={!detail} onClick={removeMail} className="p-2 rounded-full hover:bg-rose-50 text-slate-500 hover:text-rose-600 disabled:opacity-40" title={isTrash ? 'Hamesha ke liye delete' : 'Trash me bhejo'}><Trash2 className="w-4 h-4" /></button>
                 </div>
+                )}
               </div>
 
               {detailLoading && (

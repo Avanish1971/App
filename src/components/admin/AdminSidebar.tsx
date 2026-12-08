@@ -1,4 +1,5 @@
 import { useBackClose } from '../../lib/backStack';
+import { useAccess } from '../../lib/access';
 import {
   Navigation,
   MapPin,
@@ -14,6 +15,7 @@ import {
   Receipt,
   IdCard,
   Mail,
+  KeyRound,
   X,
 } from 'lucide-react';
 
@@ -30,7 +32,8 @@ export type AdminTab =
   | 'visits'
   | 'approvals'
   | 'policy'
-  | 'audit';
+  | 'audit'
+  | 'access';
 
 interface AdminSidebarProps {
   activeTab: AdminTab;
@@ -72,6 +75,7 @@ const NAV_GROUPS: { title: string; items: { id: AdminTab; label: string; icon: t
     items: [
       { id: 'policy', label: 'Policy & Shift Engine', icon: Sliders },
       { id: 'audit', label: 'Audit Logs', icon: Shield },
+      { id: 'access', label: 'Role & Access', icon: KeyRound },
     ],
   },
 ];
@@ -85,9 +89,13 @@ export function AdminSidebar({
   onClose,
 }: AdminSidebarProps) {
   useBackClose(onClose, open); // phone par drawer khula ho to back = drawer band
+  const { isOwner, can } = useAccess();
+  // Sirf wahi tabs jo admin ne is login ko diye hain. 'Role & Access' sirf owner (admin) ko.
+  const visible = (id: AdminTab) => (id === 'access' ? isOwner : can(id));
   const content = (
     <nav className="h-full flex flex-col gap-5 p-4 overflow-y-auto">
       {/* Add New Employee */}
+      {can('employees', 'edit') && (
       <button
         onClick={() => {
           onAddEmployee();
@@ -98,13 +106,14 @@ export function AdminSidebar({
         <UserPlus className="w-4 h-4" />
         <span>Add New Employee</span>
       </button>
+      )}
 
-      {NAV_GROUPS.map((group) => (
+      {NAV_GROUPS.filter((g) => g.items.some((i) => visible(i.id))).map((group) => (
         <div key={group.title} className="space-y-1">
           <div className="px-3 text-[10px] font-bold uppercase tracking-wider text-slate-400">
             {group.title}
           </div>
-          {group.items.map(({ id, label, icon: Icon }) => {
+          {group.items.filter((i) => visible(i.id)).map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
             return (
               <button

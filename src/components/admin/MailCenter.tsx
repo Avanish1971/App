@@ -24,8 +24,10 @@ const errMsg = (e: unknown, fallback: string) => (e instanceof Error ? e.message
 
 export function MailCenter({ employees }: { employees: Employee[] }) {
   const company = useCompany();
-  const { isOwner, can } = useAccess();
+  const { access, can } = useAccess();
   const canSend = can('mail', 'edit'); // view-only ko sirf padhna: compose / reply / delete / star nahi
+  // Har insaan apna khud ka email connect karta hai. Staff ho to uske employee record ka naam / email pehle se bhara dikhe.
+  const myEmployee = access.role === 'staff' ? employees.find((e) => e.id === access.employeeId) : undefined;
   const [account, setAccount] = useState<MailAccountInfo | null>(null);
   const [accountLoading, setAccountLoading] = useState(true);
   const [accountError, setAccountError] = useState('');
@@ -272,20 +274,25 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
       </div>
     );
   }
-  if (!connected && !isOwner) {
+  // Suraksha: staff ko kabhi owner (admin) ka mailbox nahi dikhna chahiye. Server purana ho to rok do.
+  if (access.role === 'staff' && account && account.scope !== 'personal') {
     return (
-      <div className="max-w-xl mx-auto bg-white border border-slate-200 rounded-2xl p-8 text-center space-y-2">
-        <Mail className="w-10 h-10 mx-auto text-slate-300" />
-        <div className="text-sm font-bold text-slate-800">Company ka mail account abhi connect nahi hua</div>
-        <div className="text-xs text-slate-500">Owner (admin) ko pehle Email tab me account connect karna hoga.</div>
+      <div className="max-w-xl mx-auto bg-white border border-rose-200 rounded-2xl p-8 text-center space-y-2">
+        <Mail className="w-10 h-10 mx-auto text-rose-300" />
+        <div className="text-sm font-bold text-slate-900">Server ka naya code abhi lagu nahi hai</div>
+        <div className="text-xs text-slate-500">
+          Aapka khud ka email connect karne ke liye server ki files (<span className="font-mono">routes/mail.js</span>, <span className="font-mono">server.js</span>) naye wali lagakar server restart karna hoga. Tab tak company ka mailbox aapko nahi dikhaya ja raha.
+        </div>
       </div>
     );
   }
+
   if (!connected || showSetup) {
     return (
       <MailSetup
         account={account}
-        defaultName={company.name || ''}
+        defaultName={myEmployee?.fullName || (access.role === 'staff' ? access.name : company.name) || ''}
+        defaultEmail={myEmployee?.email || ''}
         onSaved={(a) => {
           setAccount(a);
           setShowSetup(false);
@@ -346,12 +353,10 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
             <FolderButton key={f.path} f={f} />
           ))}
           <div className="mt-auto pt-3 border-t border-slate-200">
-            <div className="text-[10px] text-slate-500 truncate px-1" title={account?.email}>{account?.email}</div>
-            {isOwner && (
+            <div className="text-[10px] text-slate-500 truncate px-1" title={account?.email}>{access.role === 'staff' ? 'Aapka email: ' : ''}{account?.email}</div>
             <button onClick={() => setShowSetup(true)} className="mt-1 w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-[11px] font-semibold text-slate-600 hover:bg-slate-100">
               <Settings className="w-3.5 h-3.5" /> Mail account
             </button>
-            )}
           </div>
         </aside>
 
@@ -364,7 +369,7 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
                 <FolderButton key={f.path} f={f} compact />
               ))}
             </div>
-            {isOwner && <button onClick={() => setShowSetup(true)} className="shrink-0 p-2 text-slate-500" title="Mail account"><Settings className="w-4 h-4" /></button>}
+            <button onClick={() => setShowSetup(true)} className="shrink-0 p-2 text-slate-500" title="Mail account"><Settings className="w-4 h-4" /></button>
           </div>
 
           <div className="flex items-center gap-2 p-2.5 border-b border-slate-200">
@@ -402,7 +407,7 @@ export function MailCenter({ employees }: { employees: Employee[] }) {
                 <div>{listError}</div>
                 <div className="flex gap-2">
                   <button onClick={() => loadList()} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold">Phir try karo</button>
-                  {isOwner && <button onClick={() => setShowSetup(true)} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold">Account settings</button>}
+                  <button onClick={() => setShowSetup(true)} className="px-3 py-1.5 rounded-lg bg-white border border-rose-200 font-semibold">Account settings</button>
                 </div>
               </div>
             )}

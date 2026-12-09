@@ -7,6 +7,7 @@ import { MAIL_PRESETS } from './mailUtils';
 interface Props {
   account: MailAccountInfo | null; // null = abhi koi account nahi
   defaultName: string;
+  defaultEmail?: string; // jaise employee ka apna email (pehle se bhara dikhe)
   onSaved: (a: MailAccountInfo) => void;
   onDisconnected?: () => void;
   onCancel?: () => void;
@@ -16,7 +17,7 @@ const inputCls =
   'w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-indigo-500';
 const labelCls = 'block text-[11px] font-semibold text-slate-600 mb-1';
 
-export function MailSetup({ account, defaultName, onSaved, onDisconnected, onCancel }: Props) {
+export function MailSetup({ account, defaultName, defaultEmail, onSaved, onDisconnected, onCancel }: Props) {
   const configured = Boolean(account?.configured);
   const guess = () => {
     if (!account?.configured) return 'gmail';
@@ -25,7 +26,7 @@ export function MailSetup({ account, defaultName, onSaved, onDisconnected, onCan
   };
   const [presetId, setPresetId] = useState(guess());
   const preset = MAIL_PRESETS.find((p) => p.id === presetId) || MAIL_PRESETS[0];
-  const [email, setEmail] = useState(account?.email || '');
+  const [email, setEmail] = useState(account?.email || defaultEmail || '');
   const [displayName, setDisplayName] = useState(account?.displayName || defaultName);
   const [password, setPassword] = useState('');
   const [signature, setSignature] = useState(account?.signature || '');
@@ -97,8 +98,8 @@ export function MailSetup({ account, defaultName, onSaved, onDisconnected, onCan
           <Mail className="w-5 h-5" />
         </div>
         <div>
-          <h3 className="font-extrabold text-slate-900">{configured ? 'Mail account' : 'Apna email yahan connect karo'}</h3>
-          <p className="text-xs text-slate-500">Ek baar connect karo, phir Gmail kholne ki zaroorat nahi: mail padho, bhejo, attachments sab portal se.</p>
+          <h3 className="font-extrabold text-slate-900">{configured ? 'Aapka mail account' : 'Apne email se login karo'}</h3>
+          <p className="text-xs text-slate-500">Apna khud ka email connect karo. Inbox aur mail bhejna aapke apne email se hoga, aur sirf aapko dikhega. Phir Gmail kholne ki zaroorat nahi.</p>
         </div>
       </div>
 

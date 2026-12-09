@@ -1,12 +1,24 @@
 // Portal ke andar poora email client: mail bhejna (SMTP), inbox padhna (IMAP), attachments.
 // Sirf admin. Password encrypt hokar save hota hai aur kabhi browser ko wapas nahi bheja jaata.
 const crypto = require('crypto');
+const { AsyncLocalStorage } = require('async_hooks');
 const express = require('express');
 const MailAccount = require('../models/MailAccount');
 const { encrypt, decrypt } = require('../utils/mailCrypto');
 const H = require('../utils/mailHelpers');
 
 const router = express.Router();
+
+// Har insaan ka apna mailbox: owner (admin) ka 'main', staff (admin ka diya hua access) ka apna 'u_<id>'.
+// Staff kabhi owner ka ya kisi aur ka mailbox nahi dekhta, sirf apna khud ka connect kiya hua email.
+const ctx = new AsyncLocalStorage();
+router.use((req, res, next) => {
+  if (req.auth && req.auth.role === 'admin') return ctx.run({ accountId: 'main', scope: 'owner' }, next);
+  if (req.portal) return ctx.run({ accountId: `u_${req.portal.id}`, scope: 'personal' }, next);
+  // Suraksha: kabhi bhi default me owner ka mailbox nahi dena
+  return res.status(403).json({ error: 'Is mailbox ka access nahi hai' });
+});
+const accountId = () => (ctx.getStore() || {}).accountId || 'main';
 
 const PAGE_SIZE = 25;
 const MAX_ATTACH_BYTES = 20 * 1024 * 1024;
@@ -32,8 +44,8 @@ const wrap = (fn) => async (req, res) => {
 };
 
 async function requireAccount() {
-  const a = await MailAccount.findOne({ id: 'main' });
-  if (!a) throw bad('Pehle apna mail account connect karo (Email tab > Account)');
+  const a = await MailAccount.findOne({ id: accountId() });
+  if (!a) throw bad('Pehle apna email connect karo (Email tab me apne email se login karo)');
   let pass;
   try {
     pass = decrypt(a.passEnc);
@@ -113,6 +125,7 @@ const toUid = (v) => {
 // ---------------- Account ----------------
 
 const publicAccount = (a) => ({
+  scope: (ctx.getStore() || {}).scope || 'owner', // 'owner' = admin ka, 'personal' = staff ka apna
   configured: Boolean(a),
   email: a?.email || '',
   displayName: a?.displayName || '',
@@ -128,11 +141,10 @@ const publicAccount = (a) => ({
 });
 
 router.get('/account', wrap(async (req, res) => {
-  res.json(publicAccount(await MailAccount.findOne({ id: 'main' })));
+  res.json(publicAccount(await MailAccount.findOne({ id: accountId() })));
 }));
 
 router.put('/account', wrap(async (req, res) => {
-  if (req.auth.role !== 'admin') throw bad('Mail account sirf owner (admin) badal sakta hai', 403);
   const b = req.body || {};
   const email = String(b.email || '').trim();
   if (!H.isEmail(email)) throw bad('Sahi email address likho');
@@ -151,7 +163,7 @@ router.put('/account', wrap(async (req, res) => {
   if (!H.HOST_RE.test(conf.imapHost) || !H.HOST_RE.test(conf.smtpHost)) throw bad('IMAP / SMTP server ka address (host) sahi likho');
   for (const p of [conf.imapPort, conf.smtpPort]) if (!(p >= 1 && p <= 65535)) throw bad('Port number galat hai');
 
-  const existing = await MailAccount.findOne({ id: 'main' });
+  const existing = await MailAccount.findOne({ id: accountId() });
   let pass = String(b.password || '');
   if (!pass) {
     if (!existing || !existing.passEnc) throw bad('Password (ya App Password) likho');
@@ -174,16 +186,15 @@ router.put('/account', wrap(async (req, res) => {
   }
 
   const saved = await MailAccount.findOneAndUpdate(
-    { id: 'main' },
-    { $set: { ...conf, passEnc: encrypt(pass) }, $setOnInsert: { id: 'main' } },
+    { id: accountId() },
+    { $set: { ...conf, passEnc: encrypt(pass) }, $setOnInsert: { id: accountId() } },
     { new: true, upsert: true, setDefaultsOnInsert: true }
   );
   res.json(publicAccount(saved));
 }));
 
 router.delete('/account', wrap(async (req, res) => {
-  if (req.auth.role !== 'admin') throw bad('Mail account sirf owner (admin) hata sakta hai', 403);
-  await MailAccount.deleteOne({ id: 'main' });
+  await MailAccount.deleteOne({ id: accountId() });
   res.json({ ok: true });
 }));
 

@@ -12,6 +12,7 @@ const PortalUser = require('../models/PortalUser');
 const Employee = require('../models/Employee');
 const Company = require('../models/Company');
 const AuditLogEntry = require('../models/AuditLogEntry');
+const MailAccount = require('../models/MailAccount');
 const { guard } = require('../middleware/auth');
 const { tenantScope, runUnscoped } = require('../utils/tenant');
 const { hashPassword } = require('../utils/password');
@@ -20,7 +21,8 @@ const { MODULES, sanitizePermissions, baseEmail, generatePassword } = require('.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const nowISO = () => new Date().toISOString();
 
-const publicUser = (u) => ({
+const publicUser = (u, mailEmail) => ({
+  mailEmail: mailEmail || '', // staff ne apna jo email connect kiya (khali = abhi nahi)
   id: u.id,
   employeeId: u.employeeId,
   name: u.name,
@@ -77,7 +79,7 @@ router.get('/me', guard(null), tenantScope, async (req, res) => {
       return res.json({ role: 'owner', name: 'Owner', position: 'Super Admin', email: req.auth.sub, permissions: {} });
     }
     const u = req.portal;
-    res.json({ role: 'staff', name: u.name, position: u.position, email: u.email, permissions: u.permissions || {} });
+    res.json({ role: 'staff', name: u.name, position: u.position, email: u.email, employeeId: u.employeeId, permissions: u.permissions || {} });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -88,7 +90,10 @@ const owner = [guard(null, { ownerOnly: true }), tenantScope];
 
 router.get('/users', ...owner, async (req, res) => {
   try {
-    res.json((await PortalUser.find().sort({ createdAt: -1 })).map(publicUser));
+    const list = await PortalUser.find().sort({ createdAt: -1 });
+    const mails = await MailAccount.find({ id: { $in: list.map((u) => `u_${u.id}`) } }, 'id email');
+    const byId = new Map((mails || []).map((m) => [m.id, m.email]));
+    res.json(list.map((u) => publicUser(u, byId.get(`u_${u.id}`))));
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -204,6 +209,7 @@ router.delete('/users/:id', ...owner, async (req, res) => {
     const user = await PortalUser.findOne({ id: req.params.id });
     if (!user) return res.status(404).json({ error: 'Access nahi mila' });
     await PortalUser.deleteOne({ id: user.id });
+    await MailAccount.deleteOne({ id: `u_${user.id}` }); // uska connect kiya hua mailbox bhi (saved password ke saath) hat jaye
     await audit('ACCESS_REMOVED', user, `${user.name} (${user.email}) ka portal access hata diya`);
     res.json({ ok: true });
   } catch (err) {

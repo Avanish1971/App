@@ -24,6 +24,7 @@ function requireRole(...roles) {
 
 // Role & Access: admin (owner) hamesha andar. 'staff' (admin ne jise access diya) sirf wahi jo uski permissions me hai.
 // spec = 'employees'  ya  { read: [...modules], write: [...modules] }   ('*' = koi bhi ek section ka access ho)
+// spec.writeNeeds = 'view' => badalne wale kaam ke liye bhi sirf 'view' kaafi (jaise apna khud ka email connect karna)
 // spec = null => sirf login + ACTIVE hona dekhta hai. GET = dekhna (view), baaki = badalna (edit).
 // Permissions har request par database se taaza padhte hain, taaki access hatate hi turant band ho.
 function guard(spec, { ownerOnly = false } = {}) {
@@ -40,7 +41,7 @@ function guard(spec, { ownerOnly = false } = {}) {
       const user = await runWithTenant(auth.companyId, async () => await PortalUser.findOne({ id: auth.portalUserId }));
       if (!user || user.status !== 'ACTIVE') return res.status(401).json({ error: 'Aapka access band kar diya gaya hai. Admin se baat karo.' });
       if (s) {
-        const need = ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? 1 : 2;
+        const need = ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? 1 : s.writeNeeds === 'view' ? 1 : 2;
         const list = need === 1 ? s.read : s.write;
         const perms = user.permissions || {};
         const ok = list.includes('*') ? Object.values(perms).some((v) => levelOf(v) >= 1) : list.some((m) => levelOf(perms[m]) >= need);

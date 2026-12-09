@@ -53,7 +53,10 @@ app.use('/api/me/client-visits', requireRole('employee'), express.json({ limit: 
 app.use('/api/me', requireRole('employee'), tenantScope, meRouter);
 app.use('/api/access', accessRouter);
 app.use('/api/messages', can('messages'), tenantScope, messagesRouter);
-app.use('/api/mail', can('mail'), express.json({ limit: '30mb' }), tenantScope, mailRouter);
+// Apna khud ka email connect karna (account) 'view' access se bhi ho sakta hai; mail bhejna / delete 'edit' se.
+const mailGuard = can('mail');
+const mailAccountGuard = guard({ read: ['mail'], write: ['mail'], writeNeeds: 'view' });
+app.use('/api/mail', (req, res, next) => (req.path === '/account' ? mailAccountGuard : mailGuard)(req, res, next), express.json({ limit: '30mb' }), tenantScope, mailRouter);
 app.use('/api/client-visits', canView('visits', 'employees')('visits'), tenantScope, clientVisitsRouter);
 app.use('/api/employees/:id/documents', can('employees'), express.json({ limit: '6mb' }), tenantScope, employeeDocumentsRouter);
 app.use('/api/employees/:id/photo', can('employees'), express.json({ limit: '3mb' }), tenantScope, employeePhotoRouter);

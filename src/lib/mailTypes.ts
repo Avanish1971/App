@@ -1,4 +1,5 @@
 export interface MailAccountInfo {
+  scope?: 'owner' | 'personal'; // 'personal' = staff ka apna mailbox
   configured: boolean;
   email: string;
   displayName: string;

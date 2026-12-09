@@ -9,6 +9,7 @@ export interface AccessInfo {
   name: string;
   position: string;
   email: string;
+  employeeId?: string; // staff ka employee record (apna naam / email pehle se bharne ke liye)
   permissions: PermissionMap;
 }
 
@@ -20,6 +21,7 @@ export interface PortalUser {
   email: string;
   permissions: PermissionMap;
   status: 'ACTIVE' | 'DISABLED';
+  mailEmail?: string; // is staff ne apna jo email connect kiya
   createdAt: string;
   lastLoginAt: string;
 }
@@ -45,7 +47,7 @@ export const ACCESS_MODULES: AccessModule[] = [
   { id: 'visits', label: 'Field Visits', group: 'Operations', canEdit: false, viewHint: 'Field staff ke client visits dekhna', editHint: '' },
   { id: 'locations', label: 'Office Locations', group: 'Operations', canEdit: true, viewHint: 'Offices aur geofence dekhna', editHint: 'Office jodna, badalna, hatana' },
   { id: 'approvals', label: 'Approval Center', group: 'Operations', canEdit: true, viewHint: 'Leave, regularization, expense requests dekhna', editHint: 'Requests approve / reject karna' },
-  { id: 'mail', label: 'Email (Inbox & Compose)', group: 'Email', canEdit: true, viewHint: 'Company ka inbox padhna', editHint: 'Mail bhejna, jawab dena, delete karna' },
+  { id: 'mail', label: 'Email (Inbox & Compose)', group: 'Email', canEdit: true, viewHint: 'Apne khud ke email se inbox padhna (wo apna email connect karega)', editHint: 'Apne email se mail bhejna, jawab dena, delete karna' },
   { id: 'policy', label: 'Policy & Shift Engine', group: 'Settings', canEdit: true, viewHint: 'Attendance rules aur shifts dekhna', editHint: 'Rules aur shifts badalna' },
   { id: 'audit', label: 'Audit Logs', group: 'Settings', canEdit: false, viewHint: 'Kisne kya badla uska record dekhna', editHint: '' },
 ];

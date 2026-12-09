@@ -124,7 +124,8 @@ function PermissionTable({ value, onChange }: { value: PermissionMap; onChange: 
       </div>
       <p className="text-[10px] text-slate-500">
         "Dikhe" = us hisse ko dekh sakta hai. "Edit" = badal bhi sakta hai (Edit chunne par Dikhe apne aap lag jata hai). Jo hissa chuna nahi, wo us login ko dikhega hi nahi.
-        Employee delete, Company profile, Mail account aur Role & Access sirf aapke (owner) paas rehte hain.
+        Email ka access dene par wo employee apna khud ka email connect karke usi se inbox padhega aur mail bhejega (aapka company email use nahi hota).
+        Employee delete, Company profile aur Role & Access sirf aapke (owner) paas rehte hain.
       </p>
     </div>
   );
@@ -501,6 +502,13 @@ export function RoleAccessPanel({ employees }: { employees: Employee[] }) {
                   </div>
                 )}
               </div>
+
+              {u.permissions.mail && (
+                <div className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5">
+                  <span className="font-semibold text-slate-700">Uska apna email: </span>
+                  {u.mailEmail ? <span className="font-mono text-emerald-700">{u.mailEmail}</span> : <span className="text-amber-700">abhi connect nahi kiya (wo Email tab me apne email se login karega)</span>}
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2 pt-1 border-t border-slate-100">
                 <button type="button" disabled={busyId === u.id} onClick={() => setEditing(u)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold disabled:opacity-60"><Pencil className="w-3 h-3" /> Access badlo</button>

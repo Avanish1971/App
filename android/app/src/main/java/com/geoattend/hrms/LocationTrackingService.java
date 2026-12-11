@@ -154,10 +154,18 @@ public class LocationTrackingService extends Service {
                 conn.setRequestProperty("Authorization", "Bearer " + token);
                 conn.setRequestProperty("ngrok-skip-browser-warning", "true");
 
+                boolean isMock = false;
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    isMock = loc.isMock();
+                } else {
+                    isMock = loc.isFromMockProvider();
+                }
+
                 JSONObject payload = new JSONObject();
                 payload.put("latitude", loc.getLatitude());
                 payload.put("longitude", loc.getLongitude());
                 payload.put("accuracy", loc.hasAccuracy() ? loc.getAccuracy() : 20);
+                payload.put("isMock", isMock);
                 payload.put("source", "NATIVE_BACKGROUND");
 
                 byte[] bytes = payload.toString().getBytes(StandardCharsets.UTF_8);

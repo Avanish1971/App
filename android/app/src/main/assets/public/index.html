@@ -1,6 +1,30 @@
 ﻿<!doctype html>
 <html lang="en">
   <head>
+<script>
+(function(){
+  const U = "https://jasmine-edition-panning.ngrok-free.dev";
+  const _f = window.fetch;
+  window.fetch = (u, o = {}) => {
+    o.headers = new Headers(o.headers || {});
+    o.headers.set("ngrok-skip-browser-warning", "true");
+    return _f(u, o);
+  };
+  const fixImg = (img) => {
+    const s = img.getAttribute("src") || "";
+    if ((s.startsWith("/api/photos/") || s.includes(U)) && !img.dataset.ngFixed) {
+      img.dataset.ngFixed = "1";
+      const full = s.startsWith("http") ? s : U + s;
+      _f(full, { headers: { "ngrok-skip-browser-warning": "true" } })
+        .then(r => r.blob())
+        .then(b => { img.src = URL.createObjectURL(b); })
+        .catch(() => {});
+    }
+  };
+  new MutationObserver(() => document.querySelectorAll("img").forEach(fixImg))
+    .observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["src"] });
+})();
+</script>
   <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>GeoAttend HRMS - Smart Geo-Fenced Attendance & Indian Payroll</title>
@@ -12,11 +36,13 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-    <script type="module" crossorigin src="./assets/index-B87Rp1A_.js"></script>
-    <link rel="stylesheet" crossorigin href="./assets/index-D8D30CI0.css">
+    <script type="module" crossorigin src="./assets/index-D5Ad1q51.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-DL0kGYdr.css">
   </head>
   <body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-indigo-500 selection:text-white">
     <div id="root"></div>
   </body>
 </html>
+
+
 

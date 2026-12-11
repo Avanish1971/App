@@ -14,6 +14,7 @@ import { MobileAppSimulator } from './components/mobile/MobileAppSimulator';
 import { MobileLoginScreen } from './components/mobile/MobileLoginScreen';
 import { useGeofenceTracking } from './components/mobile/useGeofenceTracking';
 import { useLiveEvents } from './lib/realtime';
+import { startNativeBackgroundTracking, stopNativeBackgroundTracking } from './lib/nativeTracking';
 import { UpdateBanner } from './components/UpdateBanner.tsx';
 import { MessageInbox } from './components/mobile/MessageInbox';
 import { LocationSetupGate, isNativeApp } from './components/mobile/LocationSetupGate';
@@ -48,6 +49,7 @@ export default function MobileApp() {
   const [error, setError] = useState<string | null>(null);
 
   const logout = () => {
+    stopNativeBackgroundTracking();
     clearToken('employee');
     setMe(null);
     setError(null);
@@ -64,6 +66,12 @@ export default function MobileApp() {
     window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
     return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
   }, []);
+
+  useEffect(() => {
+    if (authed && me?.employee?.id) {
+      startNativeBackgroundTracking(me.employee.id);
+    }
+  }, [authed, me?.employee?.id]);
 
   // Login ke baad apna data mangao
   useEffect(() => {

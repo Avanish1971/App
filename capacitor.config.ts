@@ -1,4 +1,4 @@
-﻿import type { CapacitorConfig } from '@capacitor/cli';
+import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.geoattend.hrms',
@@ -6,6 +6,13 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   server: { androidScheme: 'https' },
   android: { allowMixedContent: true },
+  plugins: {
+    CapacitorUpdater: {
+      autoUpdate: true,
+      updateUrl: 'https://rajarshishahugramin.in',
+      statsUrl: '',
+    },
+  },
 };
 
 export default config;

@@ -7,5 +7,12 @@
 	},
 	"android": {
 		"allowMixedContent": true
+	},
+	"plugins": {
+		"CapacitorUpdater": {
+			"autoUpdate": true,
+			"updateUrl": "https://rajarshishahugramin.in",
+			"statsUrl": ""
+		}
 	}
 }

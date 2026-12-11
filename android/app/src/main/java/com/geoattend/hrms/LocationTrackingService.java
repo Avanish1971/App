@@ -217,7 +217,6 @@ public class LocationTrackingService extends Service {
         if (executor != null) executor.shutdownNow();
 
         SharedPreferences prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
-Use code with caution.
 if (prefs.getBoolean("active", false)) {
 Intent restartIntent = new Intent(getApplicationContext(), TrackingRestartReceiver.class);
 restartIntent.setAction("com.geoattend.hrms.WATCHDOG_RESTART");

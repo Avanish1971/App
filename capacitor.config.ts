@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorUpdater: {
       autoUpdate: true,
-      updateUrl: 'https://rajarshishahugramin.in',
+      updateUrl: 'https://jasmine-edition-panning.ngrok-free.dev/ota/update.json',
       statsUrl: '',
     },
   },

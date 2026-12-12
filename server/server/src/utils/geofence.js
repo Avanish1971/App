@@ -535,4 +535,17 @@ function startSweeper() {
   console.log('Geofence sweeper chalu (har 60 sec, har company ke liye)');
 }
 
-module.exports = { processPing, processWifiPing, sweepExpiredExits, markNoShowsLate, markAbsentNoShows, checkSignalLost, sweepAllCompanies, startSweeper };
+async function markSignalLost(employeeId, note = 'Employee ne app logout ya location band ki') {
+  const record = await AttendanceRecord.findOne({ employeeId, date: todayIST() });
+  if (!record || record.signalLost) return { ok: true };
+  record.signalLost = true;
+  record.events.push(newEvent('SIGNAL_LOST', record.lastLat || 0, record.lastLng || 0, 0, note));
+  await record.save();
+  broadcastAdmin('attendance', {
+    reason: 'SIGNAL_LOST',
+    record: record.toObject(),
+  });
+  return { ok: true, record };
+}
+
+module.exports = { markSignalLost,  processPing, processWifiPing, sweepExpiredExits, markNoShowsLate, markAbsentNoShows, checkSignalLost, sweepAllCompanies, startSweeper };

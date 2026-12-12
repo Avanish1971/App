@@ -2,7 +2,7 @@ const express = require('express');
 const router = express.Router();
 const AttendanceRecord = require('../models/AttendanceRecord');
 const { todayIST } = require('../utils/time');
-const { processPing } = require('../utils/geofence');
+const { processPing, markSignalLost } = require('../utils/geofence');
 const { broadcastAdmin } = require('../utils/realtime');
 const Employee = require('../models/Employee');
 const LeaveRequest = require('../models/LeaveRequest');
@@ -135,6 +135,14 @@ router.put('/:employeeId/today', async (req, res) => {
 });
 
 // POST /api/attendance/:employeeId/location-ping -> app ki live location (auto present/absent)
+router.post('/:employeeId/signal-lost', async (req, res) => {
+  try {
+    res.json(await markSignalLost(req.params.employeeId, req.body?.note));
+  } catch (err) {
+    res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
 router.post('/:employeeId/location-ping', async (req, res) => {
   try {
     res.json(await processPing(req.params.employeeId, req.body));

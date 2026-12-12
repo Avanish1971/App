@@ -32,6 +32,7 @@ const { requireRole, guard, attendanceGuard, requestsGuard, tenantScope } = requ
 const { migrate } = require('./utils/migrate');
 
 const app = express();
+app.use('/ota', express.static(path.join(__dirname, '../../../dist/ota')));
 
 app.use(cors({ origin: true, credentials: true }));
 const DOC_ROUTE = /^\/api\/(employees\/[^/]+\/(documents|salary-slips|photo)|me\/client-visits|company|mail|auth\/register)/;

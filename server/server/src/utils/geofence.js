@@ -169,7 +169,7 @@ async function processPingInner(employeeId, ping) {
   const base = { record, inside, distanceMeters: dist, officeName: office.name, restored };
 
   // GPS kamzor hai -> sirf location save, status mat badlo
-  if (accuracy > policy.gpsAccuracyMaxMeters && !ipInside) {
+  if (accuracy > maxAcc && !ipInside) {
     await record.save();
     return { ...base, ignored: 'LOW_ACCURACY' };
   }

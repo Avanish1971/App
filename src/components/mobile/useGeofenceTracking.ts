@@ -3,11 +3,10 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { Geolocation } from '@capacitor/geolocation';
 import type { BackgroundGeolocationPlugin } from '@capacitor-community/background-geolocation';
 import { AttendanceRecord } from '../../types';
-import { sendLocationPingApi } from '../../lib/api';
+import { BASE_URL, sendLocationPingApi } from '../../lib/api';
+import { getToken } from '../../lib/auth';
 import { createGpsSmoother } from './smoothGps';
 
-// App minimize ho, screen band ho ya app background me ho: tab bhi location chalti rehti hai
-// (Android me upar notification dikhta hai, wahi "foreground service" hai jo tracking zinda rakhta hai)
 const BackgroundGeolocation = registerPlugin<BackgroundGeolocationPlugin>('BackgroundGeolocation');
 
 export interface LivePosition {
@@ -18,16 +17,16 @@ export interface LivePosition {
 
 export type LocationStatus = 'idle' | 'requesting' | 'granted' | 'denied' | 'gpsoff' | 'unavailable';
 
-const SEND_EVERY_MS = 30000; // server ko har 30 second me location bhejo
-const NO_FIX_AFTER_MS = 90000; // itni der koi location na aaye to "location band/GPS nahi" maano
+const SEND_EVERY_MS = 5000; // har 5 second me real-time location ping
+const NO_FIX_AFTER_MS = 20000; // 20 sec location na mile to GPS off/unavailable
 
-// Phone ki live location dekhta hai aur server ko bhejta hai.
-// Server khud decide karta hai: radius ke andar = PRESENT, bahar = ABSENT.
 export function useGeofenceTracking(employeeId: string | null, onRecord: (record: AttendanceRecord) => void) {
   const [position, setPosition] = useState<LivePosition | null>(null);
   const [status, setStatus] = useState<LocationStatus>('idle');
   const lastSentAt = useRef(0);
   const lastFixAt = useRef(0);
+  const latestPosRef = useRef<LivePosition | null>(null);
+  const signalReportedRef = useRef(false);
   const onRecordRef = useRef(onRecord);
   onRecordRef.current = onRecord;
 
@@ -38,40 +37,75 @@ export function useGeofenceTracking(employeeId: string | null, onRecord: (record
     let bgWatcherId: string | null = null;
     lastSentAt.current = 0;
     lastFixAt.current = Date.now();
-    const smooth = createGpsSmoother(); // GPS ka hilna kam karta hai
+    latestPosRef.current = null;
+    signalReportedRef.current = false;
+    const smooth = createGpsSmoother();
 
-    // Ek location aayi: screen par dikhao aur (har 30 sec me) server ko bhejo
-    const handleFix = (raw: LivePosition) => {
+    const notifySignalLost = (note: string) => {
+      if (signalReportedRef.current) return;
+      signalReportedRef.current = true;
+      const tk = getToken('employee');
+      fetch(`${BASE_URL}/api/attendance/${employeeId}/signal-lost`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'ngrok-skip-browser-warning': 'true',
+          ...(tk ? { Authorization: `Bearer ${tk}` } : {}),
+        },
+        body: JSON.stringify({ note }),
+      }).catch(() => {});
+    };
+
+    const pushToServer = (p: LivePosition, force = false) => {
+      if (cancelled) return;
+      const now = Date.now();
+      if (!force && now - lastSentAt.current < SEND_EVERY_MS) return;
+      lastSentAt.current = now;
+      signalReportedRef.current = false;
+      sendLocationPingApi(employeeId, p)
+        .then((res) => {
+          if (res && res.record) onRecordRef.current(res.record);
+        })
+        .catch((e) => console.error('Location ping fail:', e));
+    };
+
+    const handleFix = (raw: LivePosition, forceSend = false) => {
       if (cancelled) return;
       const p = smooth(raw);
       lastFixAt.current = Date.now();
+      latestPosRef.current = p;
       setStatus('granted');
       setPosition(p);
-
-      const now = Date.now();
-      if (now - lastSentAt.current >= SEND_EVERY_MS) {
-        lastSentAt.current = now;
-        sendLocationPingApi(employeeId, p)
-          .then((res) => {
-            if (res.record) onRecordRef.current(res.record);
-          })
-          .catch((e) => console.error('Location ping fail:', e));
-      }
+      pushToServer(p, forceSend);
     };
 
     const handleError = (code: string, message: string) => {
       if (cancelled) return;
       const msg = `${code} ${message}`.toLowerCase();
-      if (msg.includes('services disabled') || msg.includes('not enabled')) setStatus('gpsoff'); // phone ka GPS band
-      else if (msg.includes('not_authorized') || msg.includes('denied') || msg.includes('permission')) setStatus('denied');
-      else setStatus('unavailable');
+      if (msg.includes('services disabled') || msg.includes('not enabled')) {
+        setStatus('gpsoff');
+        notifySignalLost('Employee ne phone ki location (GPS) band ki');
+      } else if (msg.includes('not_authorized') || msg.includes('denied') || msg.includes('permission')) {
+        setStatus('denied');
+        notifySignalLost('Location permission band ki gayi');
+      } else {
+        setStatus('unavailable');
+      }
     };
 
     async function start() {
       setStatus('requesting');
       try {
+        // Pehla fix turant lein taaki app khulte hi 1 sec me server par ping jaye
+        Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 8000, maximumAge: 3000 })
+          .then((pos) => {
+            if (pos && !cancelled) {
+              handleFix({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy }, true);
+            }
+          })
+          .catch(() => {});
+
         if (Capacitor.isNativePlatform()) {
-          // Android/iOS: background tracking
           const id = await BackgroundGeolocation.addWatcher(
             {
               backgroundTitle: 'Attendance ke liye location chalu hai',
@@ -91,9 +125,8 @@ export function useGeofenceTracking(employeeId: string | null, onRecord: (record
           if (cancelled) BackgroundGeolocation.removeWatcher({ id });
           else bgWatcherId = id;
         } else {
-          // Browser: sirf jab tab khula ho
           const id = await Geolocation.watchPosition(
-            { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 },
+            { enableHighAccuracy: true, timeout: 10000, maximumAge: 3000 },
             (pos, err) => {
               if (err || !pos) {
                 handleError('', String((err && (err as { message?: string }).message) || ''));
@@ -112,17 +145,34 @@ export function useGeofenceTracking(employeeId: string | null, onRecord: (record
 
     start();
 
-    // Location band kar di (ya GPS nahi mil raha): kuch der koi fix na aaye to batao
-    const watchdog = setInterval(() => {
+    // Har 5 second me active heartbeat + fresh GPS fetch (chahe phone ek jagah rakha ho)
+    const heartbeat = setInterval(async () => {
       if (cancelled) return;
+      try {
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: true, timeout: 6000, maximumAge: 4000 });
+        if (pos && !cancelled) {
+          handleFix({ latitude: pos.coords.latitude, longitude: pos.coords.longitude, accuracy: pos.coords.accuracy }, true);
+          return;
+        }
+      } catch (e: unknown) {
+        const errMsg = String((e as { message?: string })?.message || '').toLowerCase();
+        if (errMsg.includes('disabled') || errMsg.includes('denied')) {
+          handleError('', errMsg);
+          return;
+        }
+      }
+
       if (Date.now() - lastFixAt.current > NO_FIX_AFTER_MS) {
         setStatus((s) => (s === 'granted' || s === 'requesting' ? 'unavailable' : s));
+        notifySignalLost('Phone se location signal nahi mil raha');
+      } else if (latestPosRef.current) {
+        pushToServer(latestPosRef.current, true);
       }
-    }, 15000);
+    }, SEND_EVERY_MS);
 
     return () => {
       cancelled = true;
-      clearInterval(watchdog);
+      clearInterval(heartbeat);
       if (bgWatcherId !== null) BackgroundGeolocation.removeWatcher({ id: bgWatcherId });
       if (webWatchId !== null) Geolocation.clearWatch({ id: webWatchId });
     };
@@ -131,7 +181,6 @@ export function useGeofenceTracking(employeeId: string | null, onRecord: (record
   return { position, status };
 }
 
-// "Location settings kholo" button ke liye
 export function openLocationSettings() {
   if (Capacitor.isNativePlatform()) BackgroundGeolocation.openSettings().catch(() => {});
 }

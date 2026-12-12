@@ -214,7 +214,7 @@ async function processPingInner(employeeId, ping) {
     if (inside) record.locationType = 'OFFICE';
     else if (record.outsideStreak >= 2 || !wasAt) record.locationType = 'FIELD'; // ek-do jhatke se 'field par' nahi
     if (inside) {
-      if (record.status === 'SCHEDULED' || record.status === 'ON_DUTY') {
+      if (['SCHEDULED', 'ON_DUTY', 'ABSENT'].includes(record.status)) {
         const firstTime = !record.checkInTime;
         record.status = 'PRESENT';
         record.verificationStatus = 'VERIFIED';

@@ -46,6 +46,6 @@ setInterval(() => {
       clients.delete(c);
     }
   });
-}, 25000).unref();
+}, 10000).unref();
 
 module.exports = { addClient, write, broadcastAdmin, sendToEmployee, broadcastEmployees };

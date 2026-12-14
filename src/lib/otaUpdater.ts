@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-const OTA_JSON_URL = 'https://rajarshishahugramin.in';
+const OTA_JSON_URL = 'https://ngrok-free.dev/ota/update.json';
 const APPLIED_VER_KEY = 'geoattend_ota_version';
 
 export async function initOtaAutoUpdater() {
@@ -9,7 +9,10 @@ export async function initOtaAutoUpdater() {
   try {
     await CapacitorUpdater.notifyAppReady();
 
-    const res = await fetch(`${OTA_JSON_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    const res = await fetch(OTA_JSON_URL + '?t=' + Date.now(), {
+      cache: 'no-store',
+      headers: { 'ngrok-skip-browser-warning': 'true' },
+    });
     if (!res.ok) return;
     const info = await res.json();
     const latestVer = String(info?.version || '').trim();
@@ -20,7 +23,7 @@ export async function initOtaAutoUpdater() {
     if (currentVer === latestVer) return;
 
     const downloaded = await CapacitorUpdater.download({
-      url: `${bundleUrl}?v=${encodeURIComponent(latestVer)}`,
+      url: bundleUrl + '?v=' + encodeURIComponent(latestVer),
       version: latestVer,
     });
     if (downloaded?.id) {

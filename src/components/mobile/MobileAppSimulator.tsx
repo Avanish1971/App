@@ -18,6 +18,8 @@ import { LeaveModule } from './LeaveModule';
 import { RegularizationModal } from './RegularizationModal';
 import { OfflineQueueModal } from './OfflineQueueModal';
 import { ClientCheckInModal } from './ClientCheckInModal';
+import { ExpenseModule } from './ExpenseModule';
+import { RecoveryModule } from './RecoveryModule';
 import {
   ShieldCheck,
   MapPin,
@@ -33,6 +35,8 @@ import {
   Briefcase,
   User as UserIcon,
   Lock,
+  Wallet,
+  HandCoins,
 } from 'lucide-react';
 
 interface MobileAppSimulatorProps {
@@ -99,6 +103,9 @@ export function MobileAppSimulator({
   const [showRegularization, setShowRegularization] = useState(false);
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [showClientCheckIn, setShowClientCheckIn] = useState(false);
+  const [showExpense, setShowExpense] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
+  const isFieldWork = employee.workType === 'FIELD_WORK'; // Expense aur Recovery sirf field work wale ko
 
   // Offline queue simulation
   const [isOffline, setIsOffline] = useState(false);
@@ -468,6 +475,18 @@ export function MobileAppSimulator({
           <Clock className="w-4 h-4" />
           Attendance
         </button>
+        {isFieldWork && (
+          <button onClick={() => setShowExpense(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
+            <Wallet className="w-4 h-4" />
+            Expense
+          </button>
+        )}
+        {isFieldWork && (
+          <button onClick={() => setShowRecovery(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
+            <HandCoins className="w-4 h-4" />
+            Recovery
+          </button>
+        )}
         <button onClick={() => setShowLeave(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
           <Calendar className="w-4 h-4" />
           Leaves
@@ -500,6 +519,8 @@ export function MobileAppSimulator({
           onClose={() => setShowOfflineModal(false)}
         />
       )}
+      {isFieldWork && showExpense && <ExpenseModule onClose={() => setShowExpense(false)} />}
+      {isFieldWork && showRecovery && <RecoveryModule onClose={() => setShowRecovery(false)} />}
       {showClientCheckIn && (
         <ClientCheckInModal onSaved={onClientVisitSaved} onClose={() => setShowClientCheckIn(false)} />
       )}

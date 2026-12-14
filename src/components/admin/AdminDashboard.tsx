@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useAccess } from '../../lib/access';
 import { RoleAccessPanel } from './RoleAccessPanel';
+import { RecoveryPanel } from './RecoveryPanel';
 import { Lock } from 'lucide-react';
 import { pushLayer, resetLayers, useBackClose } from '../../lib/backStack';
 import { Avatar } from './Avatar';
@@ -78,7 +79,9 @@ interface AdminDashboardProps {
   onDeleteOffice: (id: string, moveToOfficeId?: string) => Promise<void>;
   onActionLeave: (id: string, action: 'APPROVED' | 'REJECTED') => void;
   onActionRegularization: (id: string, action: 'APPROVED' | 'REJECTED') => void;
-  onActionExpense: (id: string, action: 'APPROVED' | 'REJECTED') => void;
+  onActionExpense: (id: string, action: 'APPROVED' | 'REJECTED', note?: string) => void;
+  pendingRecoveryCount?: number;
+  onRecoveryReviewed?: () => void;
   onLockPayroll: () => void;
   onSavePolicy: (newPolicy: AttendancePolicy) => void;
   onAddEmployee: (newEmployee: Employee, docs: PendingDocument[], photo: PickedPhoto | null) => Promise<{ failed: string[] }>;
@@ -110,6 +113,8 @@ export function AdminDashboard({
   onActionLeave,
   onActionRegularization,
   onActionExpense,
+  pendingRecoveryCount = 0,
+  onRecoveryReviewed,
   onLockPayroll,
   onSavePolicy,
   onAddEmployee,
@@ -121,7 +126,7 @@ export function AdminDashboard({
 }: AdminDashboardProps) {
   const { access, isOwner, can, canAny } = useAccess();
   // Pehli tab wahi jo is login ko mili ho (owner ko 'map')
-  const TAB_ORDER: AdminTab[] = ['map', 'roster', 'employees', 'monthly', 'salaryslip', 'idcard', 'messages', 'visits', 'locations', 'approvals', 'mail', 'policy', 'audit'];
+  const TAB_ORDER: AdminTab[] = ['map', 'roster', 'employees', 'monthly', 'salaryslip', 'idcard', 'messages', 'visits', 'locations', 'approvals', 'recovery', 'mail', 'policy', 'audit'];
   const [activeTab, setActiveTab] = useState<AdminTab>(() => (isOwner ? 'map' : TAB_ORDER.find((t) => can(t)) || 'map'));
   const tabAllowed = activeTab === 'access' ? isOwner : can(activeTab);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -167,6 +172,7 @@ export function AdminDashboard({
       }}
       onAddEmployee={() => setShowAddEmployeeModal(true)}
       pendingApprovalsCount={pendingApprovalsCount}
+      pendingRecoveryCount={pendingRecoveryCount}
       open={sidebarOpen}
       onClose={() => setSidebarOpen(false)}
     />
@@ -328,6 +334,8 @@ export function AdminDashboard({
         )}
 
         {activeTab === 'audit' && <AuditLogViewer logs={auditLogs} />}
+
+        {activeTab === 'recovery' && <RecoveryPanel employees={employees} onReviewed={onRecoveryReviewed} />}
 
         {activeTab === 'access' && <RoleAccessPanel employees={employees} />}
       </div>

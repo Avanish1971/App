@@ -28,6 +28,9 @@ const slipDownloadRouter = require('./routes/slipDownload');
 const eventsRouter = require('./routes/events');
 const mailRouter = require('./routes/mail');
 const accessRouter = require('./routes/access');
+const meExpensesRouter = require('./routes/meExpenses');
+const meRecoveriesRouter = require('./routes/meRecoveries');
+const recoveriesRouter = require('./routes/recoveries');
 const { requireRole, guard, attendanceGuard, requestsGuard, tenantScope } = require('./middleware/auth');
 const { migrate } = require('./utils/migrate');
 
@@ -35,7 +38,7 @@ const app = express();
 app.use('/ota', express.static(path.join(__dirname, '../../../dist/ota')));
 
 app.use(cors({ origin: true, credentials: true }));
-const DOC_ROUTE = /^\/api\/(employees\/[^/]+\/(documents|salary-slips|photo)|me\/client-visits|company|mail|auth\/register)/;
+const DOC_ROUTE = /^\/api\/(employees\/[^/]+\/(documents|salary-slips|photo)|me\/(client-visits|expenses|recoveries)|company|mail|auth\/register)/;
 const smallJson = express.json();
 app.use((req, res, next) => (DOC_ROUTE.test(req.path) ? next() : smallJson(req, res, next)));
 
@@ -51,6 +54,9 @@ app.use('/api/photos', photosRouter);
 app.use('/api/company', companyRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/me/client-visits', requireRole('employee'), express.json({ limit: '6mb' }));
+// Field work wale employee ka kharcha (1 photo) aur recovery (2 photo): server khud check karta hai ki employee field work wala hai
+app.use('/api/me/expenses', requireRole('employee'), express.json({ limit: '6mb' }), tenantScope, meExpensesRouter);
+app.use('/api/me/recoveries', requireRole('employee'), express.json({ limit: '10mb' }), tenantScope, meRecoveriesRouter);
 app.use('/api/me', requireRole('employee'), tenantScope, meRouter);
 app.use('/api/access', accessRouter);
 app.use('/api/messages', can('messages'), tenantScope, messagesRouter);
@@ -70,6 +76,7 @@ app.use('/api/attendance', attendanceGuard, tenantScope, attendanceRouter);
 app.use('/api/leaves', requestsGuard, tenantScope, leavesRouter);
 app.use('/api/regularizations', requestsGuard, tenantScope, regularizationsRouter);
 app.use('/api/expenses', can('approvals'), tenantScope, expensesRouter);
+app.use('/api/recoveries', can('recovery'), tenantScope, recoveriesRouter);
 app.use('/api/audit-logs', canView('audit')('*'), tenantScope, auditLogsRouter);
 app.use('/api/policy', canView('*')('policy'), tenantScope, policyRouter);
 

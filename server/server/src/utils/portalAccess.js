@@ -13,6 +13,7 @@ const MODULES = [
   { id: 'visits', canEdit: false },
   { id: 'locations', canEdit: true },
   { id: 'approvals', canEdit: true },
+  { id: 'recovery', canEdit: true },
   { id: 'mail', canEdit: true },
   { id: 'policy', canEdit: true },
   { id: 'audit', canEdit: false },

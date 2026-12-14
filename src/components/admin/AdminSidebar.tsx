@@ -16,6 +16,7 @@ import {
   IdCard,
   Mail,
   KeyRound,
+  HandCoins,
   X,
 } from 'lucide-react';
 
@@ -31,6 +32,7 @@ export type AdminTab =
   | 'messages'
   | 'visits'
   | 'approvals'
+  | 'recovery'
   | 'policy'
   | 'audit'
   | 'access';
@@ -40,6 +42,7 @@ interface AdminSidebarProps {
   onChange: (tab: AdminTab) => void;
   onAddEmployee: () => void;
   pendingApprovalsCount: number;
+  pendingRecoveryCount?: number;
   // Mobile par sidebar drawer ki tarah khulta hai
   open: boolean;
   onClose: () => void;
@@ -64,6 +67,7 @@ const NAV_GROUPS: { title: string; items: { id: AdminTab; label: string; icon: t
       { id: 'visits', label: 'Field Visits', icon: Route },
       { id: 'locations', label: 'Office Locations', icon: MapPin },
       { id: 'approvals', label: 'Approval Center', icon: FileCheck },
+      { id: 'recovery', label: 'Recovery', icon: HandCoins },
     ],
   },
   {
@@ -85,6 +89,7 @@ export function AdminSidebar({
   onChange,
   onAddEmployee,
   pendingApprovalsCount,
+  pendingRecoveryCount = 0,
   open,
   onClose,
 }: AdminSidebarProps) {
@@ -133,6 +138,11 @@ export function AdminSidebar({
                 {id === 'approvals' && pendingApprovalsCount > 0 && (
                   <span className="px-1.5 bg-indigo-600 text-white font-mono text-[10px] rounded-full">
                     {pendingApprovalsCount}
+                  </span>
+                )}
+                {id === 'recovery' && pendingRecoveryCount > 0 && (
+                  <span className="px-1.5 bg-rose-500 text-white font-mono text-[10px] rounded-full">
+                    {pendingRecoveryCount}
                   </span>
                 )}
               </button>

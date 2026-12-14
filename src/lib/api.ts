@@ -11,6 +11,7 @@ import {
   LeaveRequest,
   RegularizationRequest,
   ExpenseClaim,
+  Recovery,
   AuditLogEntry,
   AttendancePolicy,
   AdminMessage,
@@ -145,8 +146,8 @@ export const actionRegularizationApi = (id: string, status: 'APPROVED' | 'REJECT
 
 // ---- Expenses ----
 export const getExpenses = () => request<ExpenseClaim[]>('/api/expenses');
-export const actionExpenseApi = (id: string, status: 'APPROVED' | 'REJECTED') =>
-  request<ExpenseClaim>(`/api/expenses/${id}`, { method: 'PUT', body: JSON.stringify({ status }) });
+export const actionExpenseApi = (id: string, status: 'APPROVED' | 'REJECTED', reviewNote?: string) =>
+  request<ExpenseClaim>(`/api/expenses/${id}`, { method: 'PUT', body: JSON.stringify({ status, reviewNote }) });
 
 // ---- Audit Logs ----
 export const getAuditLogs = () => request<AuditLogEntry[]>('/api/audit-logs');
@@ -423,3 +424,61 @@ export const updatePortalUserApi = (id: string, data: { position?: string; statu
   request<PortalUser>(`/api/access/users/${id}`, { method: 'PUT', body: JSON.stringify(data) });
 export const resetPortalPasswordApi = (id: string) => request<{ password: string }>(`/api/access/users/${id}/reset-password`, { method: 'POST' });
 export const deletePortalUserApi = (id: string) => request<{ ok: boolean }>(`/api/access/users/${id}`, { method: 'DELETE' });
+
+// ---- Field work: Kharcha (Expense) aur Recovery ----
+// Photo login token ke saath laao aur <img> ke liye object URL do (seedha <img src> me login nahi chalta)
+export async function fetchProtectedPhotoUrl(path: string): Promise<string> {
+  const token = getToken();
+  const res = await fetch(`${BASE_URL}${path}`, {
+    headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'ngrok-skip-browser-warning': 'true' },
+  });
+  if (!res.ok) throw new Error('Photo nahi mili');
+  return URL.createObjectURL(await res.blob());
+}
+
+export interface PhotoPayload {
+  base64: string;
+  mime: string;
+}
+// Employee (mobile)
+export const getMyExpensesApi = () => request<ExpenseClaim[]>('/api/me/expenses');
+export const submitExpenseApi = (p: { category: string; amount: number; date: string; description: string; receipt: PhotoPayload }) =>
+  request<ExpenseClaim>('/api/me/expenses', {
+    method: 'POST',
+    body: JSON.stringify({ category: p.category, amount: p.amount, date: p.date, description: p.description, receiptBase64: p.receipt.base64, receiptMime: p.receipt.mime }),
+  });
+export const getMyRecoveriesApi = () => request<Recovery[]>('/api/me/recoveries');
+export interface RecoveryPayload {
+  partyName: string;
+  mode: 'CASH' | 'CHEQUE';
+  date: string;
+  notes500?: number;
+  notes200?: number;
+  notes100?: number;
+  chequeAmount?: number;
+  chequeNumber?: string;
+  chequeBank?: string;
+  remarks?: string;
+  receipt: PhotoPayload;
+  chequePhoto?: PhotoPayload;
+}
+export const submitRecoveryApi = (p: RecoveryPayload) =>
+  request<Recovery>('/api/me/recoveries', {
+    method: 'POST',
+    body: JSON.stringify({
+      partyName: p.partyName, mode: p.mode, date: p.date,
+      notes500: p.notes500, notes200: p.notes200, notes100: p.notes100,
+      chequeAmount: p.chequeAmount, chequeNumber: p.chequeNumber, chequeBank: p.chequeBank, remarks: p.remarks,
+      receiptBase64: p.receipt.base64, receiptMime: p.receipt.mime,
+      chequeBase64: p.chequePhoto?.base64, chequeMime: p.chequePhoto?.mime,
+    }),
+  });
+
+// Admin
+export const getRecoveriesApi = (params: { status?: string; employeeId?: string; from?: string; to?: string } = {}) => {
+  const q = new URLSearchParams();
+  Object.entries(params).forEach(([k, v]) => v && q.set(k, v));
+  return request<Recovery[]>(`/api/recoveries?${q.toString()}`);
+};
+export const actionRecoveryApi = (id: string, status: 'APPROVED' | 'REJECTED', reviewNote?: string) =>
+  request<Recovery>(`/api/recoveries/${id}`, { method: 'PUT', body: JSON.stringify({ status, reviewNote }) });

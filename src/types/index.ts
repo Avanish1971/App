@@ -279,12 +279,40 @@ export interface ExpenseClaim {
   id: string;
   employeeId: string;
   employeeName: string;
-  category: 'TRAVEL' | 'FOOD' | 'ACCOMMODATION' | 'CLIENT_MEET' | 'FUEL' | 'OTHER';
+  category: 'TRAVEL' | 'FOOD' | 'ACCOMMODATION' | 'CLIENT_MEET' | 'FUEL' | 'TOLL_PARKING' | 'OTHER';
   amount: number;
   date: string;
   description: string;
   receiptName: string;
+  hasReceipt?: boolean; // mobile se photo / receipt lagi hai
+  reviewNote?: string;
+  reviewedAt?: string;
   status: 'PENDING' | 'APPROVED' | 'REJECTED';
+}
+
+// Field work wale employee ki recovery (cash: 500/200/100 ke notes, ya cheque)
+export interface Recovery {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  date: string;
+  time?: string;
+  partyName: string;
+  mode: 'CASH' | 'CHEQUE';
+  notes500: number;
+  notes200: number;
+  notes100: number;
+  cashAmount: number;
+  chequeAmount: number;
+  chequeNumber?: string;
+  chequeBank?: string;
+  totalAmount: number;
+  remarks?: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  submittedAt: string;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  reviewNote?: string;
 }
 
 export interface IndianPayrollItem {

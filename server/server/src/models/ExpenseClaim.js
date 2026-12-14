@@ -9,6 +9,11 @@ const ExpenseClaimSchema = new mongoose.Schema({
   date: String,
   description: String,
   receiptName: String,
+  receiptData: Buffer, // kharche ki photo / receipt (mobile se, DB me)
+  receiptMime: String,
+  hasReceipt: { type: Boolean, default: false },
+  reviewedAt: String,
+  reviewNote: String,
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
 }, { timestamps: true, versionKey: false });
 

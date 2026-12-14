@@ -20,6 +20,7 @@ import {
   getRegularizations,
   actionRegularizationApi,
   getExpenses,
+  getRecoveriesApi,
   actionExpenseApi,
   getAuditLogs,
   getPolicy,
@@ -66,6 +67,7 @@ export default function AdminApp() {
   const [leaves, setLeaves] = useState<LeaveRequest[]>([]);
   const [regularizations, setRegularizations] = useState<RegularizationRequest[]>([]);
   const [expenses, setExpenses] = useState<ExpenseClaim[]>([]);
+  const [pendingRecoveries, setPendingRecoveries] = useState(0);
   // Payroll abhi bhi client par banta hai (backend me payroll route nahi hai)
   const [payrollRun, setPayrollRun] = useState<PayrollRun | null>(null);
   const [policy, setPolicy] = useState<AttendancePolicy | null>(null);
@@ -89,6 +91,7 @@ export default function AdminApp() {
     setLeaves([]);
     setRegularizations([]);
     setExpenses([]);
+    setPendingRecoveries(0);
     setAuditLogs([]);
     setPolicy(null);
     setPayrollRun(null);
@@ -182,6 +185,7 @@ export default function AdminApp() {
         setLeaves(leavesData);
         setRegularizations(regularizationsData);
         setExpenses(expensesData);
+        refreshPendingRecoveries();
         setAuditLogs(auditLogsData);
         setPolicy(policyData);
         setPayrollRun(buildPayrollRun(employeesData));
@@ -211,6 +215,9 @@ export default function AdminApp() {
         const [att, emps] = await Promise.all([needAtt ? getAttendance() : Promise.resolve([]), getEmployees()]);
         setAttendanceRecords(att);
         setEmployees(emps);
+        // Naye kharche / recovery requests bhi taaza
+        if (me.role === 'owner' || me.permissions.approvals) getExpenses().then(setExpenses).catch(() => {});
+        refreshPendingRecoveries();
       } catch {
         // network atka to agli baar phir koshish hogi
       }
@@ -247,9 +254,16 @@ export default function AdminApp() {
     }
   };
 
-  const handleActionExpense = async (id: string, action: 'APPROVED' | 'REJECTED') => {
+  // Recovery requests ki baaki ginti (sidebar badge ke liye)
+  const refreshPendingRecoveries = () => {
+    const me = accessRef.current;
+    if (me.role !== 'owner' && !me.permissions.recovery) return;
+    getRecoveriesApi({ status: 'PENDING' }).then((l) => setPendingRecoveries(l.length)).catch(() => {});
+  };
+
+  const handleActionExpense = async (id: string, action: 'APPROVED' | 'REJECTED', note?: string) => {
     try {
-      const updated = await actionExpenseApi(id, action);
+      const updated = await actionExpenseApi(id, action, note);
       setExpenses((prev) => prev.map((e) => (e.id === id ? updated : e)));
     } catch (err) {
       console.error('Failed to update expense:', err);
@@ -578,6 +592,8 @@ export default function AdminApp() {
           onActionLeave={handleActionLeave}
           onActionRegularization={handleActionRegularization}
           onActionExpense={handleActionExpense}
+          pendingRecoveryCount={pendingRecoveries}
+          onRecoveryReviewed={refreshPendingRecoveries}
           onLockPayroll={handleLockPayroll}
           onSavePolicy={handleSavePolicy}
           onAddEmployee={handleAddEmployee}

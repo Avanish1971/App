@@ -48,6 +48,8 @@ const AttendanceRecordSchema = new mongoose.Schema({
   isEarlyExit: { type: Boolean, default: false },
   source: { type: String, enum: ['AUTO_GEOFENCE', 'MANUAL', 'ADMIN'], default: 'MANUAL' },
   verificationStatus: { type: String, enum: ['VERIFIED', 'PENDING'], default: 'PENDING' },
+  manualReason: String, // admin ne manual PRESENT lagayi to karan
+  markedBy: String, // manual attendance kisne lagayi
   // Geofence tracking (server khud bharta hai)
   outsideSince: Date,
   lastPingAt: Date,

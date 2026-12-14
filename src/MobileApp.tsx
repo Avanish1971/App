@@ -1,3 +1,4 @@
+import { initOtaAutoUpdater } from './lib/otaUpdater';
 import { useState, useEffect } from 'react';
 import {
   getMeApi,
@@ -44,6 +45,7 @@ function buildBlankAttendance(employeeId: string, officeId: string, shiftId: str
 
 // Phone ka app: pehle login page, login ke baad hi app. Sirf apna data aata hai.
 export default function MobileApp() {
+  useEffect(() => { initOtaAutoUpdater(); }, []);
   const [authed, setAuthed] = useState<boolean>(() => isTokenValid(getToken('employee')));
   const [me, setMe] = useState<MeData | null>(null);
   const [loading, setLoading] = useState(false);

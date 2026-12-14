@@ -1,7 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 
-const OTA_JSON_URL = 'https://ngrok-free.dev/ota/update.json';
+const OTA_JSON_URL = 'https://jasmine-edition-panning.ngrok-free.dev/ota/update.json';
 const APPLIED_VER_KEY = 'geoattend_ota_version';
 
 export async function initOtaAutoUpdater() {

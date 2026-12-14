@@ -11,7 +11,7 @@ const { distanceMeters } = require('./geo');
 const { todayIST, nowTimeIST, minutesNowIST, parseClock } = require('./time');
 const LeaveRequest = require('../models/LeaveRequest');
 const { broadcastAdmin } = require('./realtime');
-const { runWithTenant } = require('./tenant');
+const { runWithTenant, currentTenantId } = require('./tenant');
 const Company = require('../models/Company');
 
 // In status wale employees ka attendance GPS se nahi badalta
@@ -23,12 +23,62 @@ function httpError(status, message) {
   return e;
 }
 
+// ---- Tez chalne ke liye (har ping par baar-baar wahi cheez database se na padhni pade) ----
+// Policy / office / shift kabhi-kabhi badalte hain, isliye 10 second ka chhota cache (har company ka alag).
+// Admin kuch badle to adhik se adhik 10 second me naya lagu ho jata hai.
+const CACHE_MS = 10000;
+const cache = new Map();
+async function cached(kind, id, loader) {
+  const key = `${currentTenantId()}|${kind}|${id}`;
+  const hit = cache.get(key);
+  if (hit && hit.exp > Date.now()) return hit.value;
+  const value = await loader();
+  cache.set(key, { value, exp: Date.now() + CACHE_MS });
+  if (cache.size > 500) {
+    const now = Date.now();
+    for (const [k, v] of cache) if (v.exp <= now) cache.delete(k);
+  }
+  return value;
+}
+const getOffice = (id) => cached('office', id, () => Office.findOne({ id }));
+const getShift = (id) => cached('shift', id, () => Shift.findOne({ id }));
+
+// Ek hi employee ke do ping (app + background service) ek saath aayein to line se chalein.
+// Warna dono ek hi record ko ek saath badalte the (galat / duplicate event, kabhi save error).
+const queues = new Map();
+function inOrder(employeeId, fn) {
+  const key = `${currentTenantId()}|${employeeId}`;
+  const run = (queues.get(key) || Promise.resolve()).catch(() => {}).then(fn);
+  queues.set(key, run);
+  run.catch(() => {}).finally(() => {
+    if (queues.get(key) === run) queues.delete(key);
+  });
+  return run;
+}
+
+// Admin screen ko har ping par poora record bhejna zaroori nahi: kuch badle tabhi turant, warna 4 sec me ek baar (radar ki dot ke liye)
+const BROADCAST_EVERY_MS = 4000;
+const lastBroadcast = new Map();
+function shouldBroadcast(employeeId, rec, result) {
+  const sig = [rec.status, rec.locationType, rec.insideGeofence, rec.signalLost, rec.checkInTime, rec.checkOutTime, rec.isLate, result.restored, result.autoAbsent].join('|');
+  const key = `${currentTenantId()}|${employeeId}`;
+  const prev = lastBroadcast.get(key);
+  const now = Date.now();
+  if (!prev || prev.sig !== sig || now - prev.at >= BROADCAST_EVERY_MS) {
+    lastBroadcast.set(key, { sig, at: now });
+    return true;
+  }
+  return false;
+}
+
 async function getPolicy() {
-  const p = await AttendancePolicy.findOne({ id: 'policy_global' }).lean();
-  return {
-    gpsAccuracyMaxMeters: (p && p.gpsAccuracyMaxMeters) || 50,
-    exitGracePeriodMinutes: p && typeof p.exitGracePeriodMinutes === 'number' ? p.exitGracePeriodMinutes : 10,
-  };
+  return cached('policy', 'global', async () => {
+    const p = await AttendancePolicy.findOne({ id: 'policy_global' }).lean();
+    return {
+      gpsAccuracyMaxMeters: (p && p.gpsAccuracyMaxMeters) || 50,
+      exitGracePeriodMinutes: p && typeof p.exitGracePeriodMinutes === 'number' ? p.exitGracePeriodMinutes : 10,
+    };
+  });
 }
 
 function newEvent(eventType, lat, lng, accuracy, note) {
@@ -64,7 +114,7 @@ function trackOuting(record, inside, canOpen) {
 
 // Abhi shift start + grace ke baad ka time hai? (late mark ke liye)
 async function isLateNow(record, employee) {
-  const shift = await Shift.findOne({ id: record.shiftId || (employee && employee.shiftId) });
+  const shift = await getShift(record.shiftId || (employee && employee.shiftId));
   const start = shift && !shift.isOvernight ? parseClock(shift.startTime) : null;
   return start !== null && minutesNowIST() > start + (shift.gracePeriodMinutes || 0);
 }
@@ -73,7 +123,7 @@ async function isLateNow(record, employee) {
 //  - Shift ke BEECH me gaya  -> HALF DAY
 //  - Shift khatam hone ke time (ya baad) gaya -> CHECKED_OUT (din poora)
 async function finishDay(record, employee, lat, lng, accuracy, minutesOutside) {
-  const shift = await Shift.findOne({ id: record.shiftId || (employee && employee.shiftId) });
+  const shift = await getShift(record.shiftId || (employee && employee.shiftId));
   const end = shift && !shift.isOvernight ? parseClock(shift.endTime) : null;
   const early = (shift && shift.earlyCheckoutMinutes) || 0;
   const nowMin = minutesNowIST();
@@ -107,15 +157,23 @@ async function processPingInner(employeeId, ping) {
     throw httpError(400, 'Latitude/longitude galat hai');
   }
 
-  const employee = await Employee.findOne({ id: employeeId });
+  const [employee, policy] = await Promise.all([Employee.findOne({ id: employeeId }), getPolicy()]);
   if (!employee) throw httpError(404, 'Employee nahi mila');
   if (employee.status === 'INACTIVE') throw httpError(403, 'Employee ID deactivate hai');
 
-  const policy = await getPolicy();
+  // Live Radar ki location save karna ping ke jawab ko rokta nahi (peeche chalta hai)
+  const saveLocation = (la, lo, acc) => {
+    Employee.updateOne({ id: employeeId }, { currentLat: la, currentLng: lo, accuracyMeters: acc }).catch((e) => console.error('Location save error:', e.message));
+  };
 
-  const office = await Office.findOne({ id: employee.officeId });
+  // GPS ki galti is se zyada ho to us fix par bharosa nahi (sirf location save hoti hai, attendance nahi badalti).
+  // Admin ki policy kam bhi rakhe to 100m tak ke fix chalte hain: office ke andar phone ka GPS aksar 50-90m hota hai,
+  // aur neeche slack (galti ka gola) se already sambhal liya jata hai.
+  const maxAcc = Math.max(policy.gpsAccuracyMaxMeters, 100);
+
+  const office = await getOffice(employee.officeId);
   if (!office) {
-    if (!(accuracy > 100)) await Employee.updateOne({ id: employeeId }, { currentLat: lat, currentLng: lng, accuracyMeters: accuracy });
+    if (!(accuracy > 100)) saveLocation(lat, lng, accuracy);
     return { record: null, inside: null, reason: 'NO_OFFICE' };
   }
 
@@ -126,9 +184,9 @@ async function processPingInner(employeeId, ping) {
   // Admin ke Live Radar ke liye employee ki taaza location.
   // Office Wi-Fi par ho to dot office par; kharab GPS fix (100m se zyada galti) se dot idhar-udhar na uchhle.
   if (ipInside) {
-    await Employee.updateOne({ id: employeeId }, { currentLat: office.latitude, currentLng: office.longitude, accuracyMeters: 5 });
+    saveLocation(office.latitude, office.longitude, 5);
   } else if (!(accuracy > 100)) {
-    await Employee.updateOne({ id: employeeId }, { currentLat: lat, currentLng: lng, accuracyMeters: accuracy });
+    saveLocation(lat, lng, accuracy);
   }
 
   const dist = distanceMeters(lat, lng, office.latitude, office.longitude);
@@ -169,7 +227,7 @@ async function processPingInner(employeeId, ping) {
   const base = { record, inside, distanceMeters: dist, officeName: office.name, restored };
 
   // GPS kamzor hai -> sirf location save, status mat badlo
-  if (accuracy > policy.gpsAccuracyMaxMeters && !ipInside) {
+  if (accuracy > maxAcc && !ipInside) {
     await record.save();
     return { ...base, ignored: 'LOW_ACCURACY' };
   }
@@ -178,7 +236,7 @@ async function processPingInner(employeeId, ping) {
   // Attendance SIRF working hours (shift) me lagti hai. Shift khatam hone ke baad pehli baar office aaye
   // (office staff ho ya field staff) to attendance nahi lagegi: seedha ABSENT.
   if (!record.checkInTime && (record.status === 'SCHEDULED' || record.status === 'ABSENT')) {
-    const dayShift = await Shift.findOne({ id: record.shiftId || employee.shiftId });
+    const dayShift = await getShift(record.shiftId || employee.shiftId);
     const dayEnd = dayShift && !dayShift.isOvernight ? parseClock(dayShift.endTime) : null;
     if (dayEnd !== null && minutesNowIST() >= dayEnd) {
       let autoAbsent = false;
@@ -214,7 +272,7 @@ async function processPingInner(employeeId, ping) {
     if (inside) record.locationType = 'OFFICE';
     else if (record.outsideStreak >= 2 || !wasAt) record.locationType = 'FIELD'; // ek-do jhatke se 'field par' nahi
     if (inside) {
-      if (record.status === 'SCHEDULED' || record.status === 'ON_DUTY') {
+      if (['SCHEDULED', 'ON_DUTY', 'ABSENT'].includes(record.status)) {
         const firstTime = !record.checkInTime;
         record.status = 'PRESENT';
         record.verificationStatus = 'VERIFIED';
@@ -254,7 +312,7 @@ async function processPingInner(employeeId, ping) {
         record.checkInLng = lng;
         record.checkInAccuracy = accuracy;
         record.source = 'AUTO_GEOFENCE';
-        const shift = await Shift.findOne({ id: record.shiftId || employee.shiftId });
+        const shift = await getShift(record.shiftId || employee.shiftId);
         const start = shift ? parseClock(shift.startTime) : null;
         if (start !== null) record.isLate = minutesNowIST() > start + (shift.gracePeriodMinutes || 0);
         record.events.push(newEvent('GEOFENCE_ENTER', lat, lng, accuracy, `${office.name} ke radius me aaye (${dist}m door)`));
@@ -287,7 +345,7 @@ async function processPingInner(employeeId, ping) {
 
 // Ping process karke turant admin panel ko live update bhejta hai
 async function processPing(employeeId, ping) {
-  const result = await processPingInner(employeeId, ping);
+  const result = await inOrder(employeeId, () => processPingInner(employeeId, ping));
   if (result && result.record) {
     const rec = result.record;
     if (rec.checkInTime && !rec.checkOutTime && ['PRESENT', 'ON_DUTY', 'ON_BREAK'].includes(rec.status)) {
@@ -300,16 +358,18 @@ async function processPing(employeeId, ping) {
         }
       }
     }
-    broadcastAdmin('attendance', {
-      reason: result.restored ? 'SIGNAL_RESTORED' : result.autoAbsent ? 'AUTO_ABSENT' : undefined,
-      record: typeof rec.toObject === 'function' ? rec.toObject() : rec,
-      location: {
-        employeeId,
-        latitude: Number(ping.latitude),
-        longitude: Number(ping.longitude),
-        accuracy: Number(ping.accuracy) || 0,
-      },
-    });
+    if (shouldBroadcast(employeeId, rec, result)) {
+      broadcastAdmin('attendance', {
+        reason: result.restored ? 'SIGNAL_RESTORED' : result.autoAbsent ? 'AUTO_ABSENT' : undefined,
+        record: typeof rec.toObject === 'function' ? rec.toObject() : rec,
+        location: {
+          employeeId,
+          latitude: Number(ping.latitude),
+          longitude: Number(ping.longitude),
+          accuracy: Number(ping.accuracy) || 0,
+        },
+      });
+    }
   }
   return result;
 }
@@ -320,7 +380,7 @@ async function processWifiPing(employeeId, ip) {
   const employee = await Employee.findOne({ id: employeeId });
   if (!employee) throw httpError(404, 'Employee nahi mila');
   if (employee.status === 'INACTIVE') throw httpError(403, 'Employee ID deactivate hai');
-  const office = await Office.findOne({ id: employee.officeId });
+  const office = await getOffice(employee.officeId);
   const ok = Boolean(ip && office && Array.isArray(office.publicIps) && office.publicIps.includes(ip));
   if (!ok) return { verified: false, record: null };
   const result = await processPing(employeeId, { latitude: office.latitude, longitude: office.longitude, accuracy: 0, clientIp: ip });
@@ -535,4 +595,20 @@ function startSweeper() {
   console.log('Geofence sweeper chalu (har 60 sec, har company ke liye)');
 }
 
-module.exports = { processPing, processWifiPing, sweepExpiredExits, markNoShowsLate, markAbsentNoShows, checkSignalLost, sweepAllCompanies, startSweeper };
+async function markSignalLost(employeeId, note = 'Employee ne app logout ya location band ki') {
+  const record = await AttendanceRecord.findOne({ employeeId, date: todayIST() });
+  if (!record || record.signalLost) return { ok: true };
+  record.signalLost = true;
+  record.events.push(newEvent('SIGNAL_LOST', record.lastLat || 0, record.lastLng || 0, 0, note));
+  await record.save();
+  broadcastAdmin('attendance', {
+    reason: 'SIGNAL_LOST',
+    record: record.toObject(),
+  });
+  return { ok: true, record };
+}
+
+// (sirf test ke liye) cache aur queue saaf
+function _resetForTests() { cache.clear(); queues.clear(); lastBroadcast.clear(); }
+
+module.exports = { _resetForTests, markSignalLost, processPing, processWifiPing, sweepExpiredExits, markNoShowsLate, markAbsentNoShows, checkSignalLost, sweepAllCompanies, startSweeper };

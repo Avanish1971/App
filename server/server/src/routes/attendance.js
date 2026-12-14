@@ -1,9 +1,8 @@
 const express = require('express');
 const router = express.Router();
 const AttendanceRecord = require('../models/AttendanceRecord');
-const { todayIST, nowTimeIST, parseClock } = require('../utils/time');
-const Shift = require('../models/Shift');
-const { processPing, markSignalLost } = require('../utils/geofence');
+const { todayIST } = require('../utils/time');
+const { processPing } = require('../utils/geofence');
 const { broadcastAdmin } = require('../utils/realtime');
 const Employee = require('../models/Employee');
 const LeaveRequest = require('../models/LeaveRequest');
@@ -136,14 +135,6 @@ router.put('/:employeeId/today', async (req, res) => {
 });
 
 // POST /api/attendance/:employeeId/location-ping -> app ki live location (auto present/absent)
-router.post('/:employeeId/signal-lost', async (req, res) => {
-  try {
-    res.json(await markSignalLost(req.params.employeeId, req.body?.note));
-  } catch (err) {
-    res.status(err.status || 500).json({ error: err.message });
-  }
-});
-
 router.post('/:employeeId/location-ping', async (req, res) => {
   try {
     res.json(await processPing(req.params.employeeId, req.body));
@@ -152,96 +143,62 @@ router.post('/:employeeId/location-ping', async (req, res) => {
   }
 });
 
-// POST /api/attendance/:employeeId/manual  { reason, date?, checkInTime?, checkOutTime? }
-// SIRF ADMIN / admin ka diya staff (Role & Access 'roster' edit): kisi ka mobile kharab ho to manual PRESENT laga sakta hai.
-// Karan (reason) likhna zaroori. Record me source='ADMIN' + manualReason save hota hai, taaki roster ke Verification me "Verified by Admin" dikhe.
 router.post('/:employeeId/manual', async (req, res) => {
   try {
-    // Employee apni hi ID se ye route chala ke khud ko present na kar sake
-    if (!req.auth || !['admin', 'staff'].includes(req.auth.role)) {
-      return res.status(403).json({ error: 'Manual attendance sirf admin laga sakta hai' });
+    const { reason, date, checkInTime, checkOutTime } = req.body || {};
+    if (!reason || !String(reason).trim()) {
+      return res.status(400).json({ error: 'Manual present ka karan (reason) likhna zaroori hai' });
     }
-    const { employeeId } = req.params;
-    const b = req.body || {};
-    const reason = String(b.reason || '').trim();
-    if (reason.length < 3) return res.status(400).json({ error: 'Manual present ka karan (reason) likhna zaroori hai' });
-
-    const today = todayIST();
-    const date = b.date || today;
-    if (!/^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(date)) return res.status(400).json({ error: 'Date galat hai' });
-    if (date > today) return res.status(400).json({ error: 'Aage ki date ki attendance nahi lag sakti' });
-
-    const emp = await Employee.findOne({ id: employeeId });
+    const targetDate = date || todayIST();
+    const { runUnscoped } = require('../utils/tenant');
+    const emp = await runUnscoped(() => Employee.findOne({ id: req.params.employeeId }));
     if (!emp) return res.status(404).json({ error: 'Employee nahi mila' });
-    if (emp.status === 'INACTIVE') return res.status(403).json({ error: 'Employee ID deactivate hai' });
 
-    const existing = await AttendanceRecord.findOne({ employeeId, date });
-    if (existing && existing.checkInTime) {
-      return res.status(409).json({ error: `${date} ki attendance pehle se lagi hui hai (Check-in ${existing.checkInTime})` });
-    }
-
-    const shift = await Shift.findOne({ id: (existing && existing.shiftId) || emp.shiftId });
-    const start = shift && !shift.isOvernight ? parseClock(shift.startTime) : null;
-    const inStr = b.checkInTime || (date === today ? nowTimeIST() : (shift && shift.startTime) || '09:00 AM');
-    const inMin = parseClock(inStr);
-    if (inMin === null) return res.status(400).json({ error: 'Check-in time galat hai' });
-    let outStr;
-    let outMin = null;
-    if (b.checkOutTime) {
-      outStr = b.checkOutTime;
-      outMin = parseClock(outStr);
-      if (outMin === null) return res.status(400).json({ error: 'Check-out time galat hai' });
-      if (outMin <= inMin) return res.status(400).json({ error: 'Check-out time, check-in time ke baad ka hona chahiye' });
-    }
-
-    const by = req.portal ? `${req.portal.name} (${req.portal.position})` : 'Admin';
-    const ev = (type, time, note) => ({ id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, timestamp: time, eventType: type, latitude: 0, longitude: 0, accuracy: 0, note });
-    const events = [ev('MANUAL_PRESENT', inStr, `Admin ne manually PRESENT lagayi. Karan: ${reason}`)];
-    if (outStr) events.push(ev('CHECK_OUT', outStr, 'Admin ne manually check-out time bhara'));
-
-    const set = {
-      status: outStr ? 'CHECKED_OUT' : 'PRESENT',
-      checkInTime: inStr,
-      isLate: start !== null && inMin > start + ((shift && shift.gracePeriodMinutes) || 0),
-      source: 'ADMIN',
-      verificationStatus: 'VERIFIED',
-      manualReason: reason,
-      markedBy: by,
-      signalLost: false,
+    const compId = emp.companyId || req.companyId || 'cmp_default';
+    const update = {
+      companyId: compId,
+      tenantId: emp.tenantId || req.tenantId || compId,
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      date: targetDate,
+      status: 'PRESENT',
+      checkInTime: checkInTime || '09:30 AM',
+      ...(checkOutTime ? { checkOutTime } : {}),
+      verification: 'Admin ne lagayi',
+      manualReason: String(reason).trim(),
+      markedByAdmin: true,
     };
-    if (outStr) {
-      set.checkOutTime = outStr;
-      set.workingMinutes = Math.max(0, outMin - inMin - ((existing && existing.breakMinutes) || 0));
-    }
-    const record = await AttendanceRecord.findOneAndUpdate(
-      { employeeId, date },
-      {
-        $set: set,
-        $unset: { outsideSince: '' },
-        $setOnInsert: { id: `att_${employeeId}_${date}`, officeId: emp.officeId, shiftId: emp.shiftId },
-        $push: { events: { $each: events } },
-      },
-      { new: true, upsert: true, setDefaultsOnInsert: true }
+
+    const record = await runUnscoped(() =>
+      AttendanceRecord.findOneAndUpdate(
+        { companyId: compId, employeeId: emp.id, date: targetDate },
+        {
+          $set: update,
+          $setOnInsert: {
+            id: 'att-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          },
+        },
+        { new: true, upsert: true }
+      )
     );
 
     try {
       const AuditLogEntry = require('../models/AuditLogEntry');
-      await AuditLogEntry.create({
-        id: `aud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-        timestamp: new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Kolkata' }),
-        actor: by,
-        role: req.portal ? 'Staff' : 'Admin',
-        action: 'MANUAL_ATTENDANCE',
-        entity: 'Attendance',
-        entityId: emp.id,
-        details: `${emp.fullName} (${emp.empId}) ki ${date} ki attendance manually PRESENT lagayi (Check-in ${inStr}${outStr ? `, Check-out ${outStr}` : ''}). Karan: ${reason}`,
-        ipAddress: '-',
-      });
-    } catch (_) {
-      // audit fail ho to bhi kaam na ruke
-    }
+      await runUnscoped(() =>
+        AuditLogEntry.create({
+          companyId: compId,
+          tenantId: emp.tenantId || req.tenantId || compId,
+          id: 'audit-' + Date.now() + '-' + Math.random().toString(36).slice(2, 5),
+          timestamp: new Date().toISOString(),
+          actor: 'Admin',
+          action: 'MANUAL_ATTENDANCE',
+          target: `${emp.fullName} (${targetDate})`,
+          details: `Admin ne manual PRESENT lagayi (${checkInTime || '09:30 AM'}). Karan: ${String(reason).trim()}`,
+        })
+      );
+    } catch (_) {}
 
-    broadcastAdmin('attendance', { record: record.toObject(), reason: 'MANUAL_ADMIN' });
+    broadcastAdmin('attendance', { record: record.toObject() });
     res.json(record);
   } catch (err) {
     res.status(500).json({ error: err.message });

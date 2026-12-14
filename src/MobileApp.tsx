@@ -6,6 +6,7 @@ import {
   applyLeaveApi,
   applyRegularizationApi,
 } from './lib/api';
+import { BASE_URL } from './lib/api';
 import type { MeData } from './lib/api';
 import { clearToken, getToken, isTokenValid, AUTH_EXPIRED_EVENT } from './lib/auth';
 import { AttendanceRecord, LeaveRequest, RegularizationRequest } from './types';
@@ -49,6 +50,15 @@ export default function MobileApp() {
   const [error, setError] = useState<string | null>(null);
 
   const logout = () => {
+    if (me?.employee?.id) {
+      const tk = getToken('employee');
+      fetch(`${BASE_URL}/api/attendance/${me.employee.id}/signal-lost`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'ngrok-skip-browser-warning': 'true', ...(tk ? { Authorization: `Bearer ${tk}` } : {}) },
+        body: JSON.stringify({ note: 'Employee ne app se logout kiya' }),
+        keepalive: true,
+      }).catch(() => {});
+    }
     stopNativeBackgroundTracking();
     clearToken('employee');
     setMe(null);

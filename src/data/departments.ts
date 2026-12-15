@@ -21,15 +21,16 @@ export const DEPARTMENTS: string[] = [
   'Cashier',
 ];
 
-// Standard shift: First, Second aur General (dropdown me hamesha yahi teen)
+// Standard shift: First (8-2), Second (8-4), Third (9-5) aur General (10-6). Dropdown me hamesha yahi chaar.
 export const STANDARD_SHIFTS = [
   { id: 'shift_first', name: 'First Shift', startTime: '08:00 AM', endTime: '02:00 PM' },
-  { id: 'shift_second', name: 'Second Shift', startTime: '02:00 PM', endTime: '08:00 PM' },
+  { id: 'shift_second', name: 'Second Shift', startTime: '08:00 AM', endTime: '04:00 PM' },
+  { id: 'shift_third', name: 'Third Shift', startTime: '09:00 AM', endTime: '05:00 PM' },
   { id: 'shift_general', name: 'General Shift', startTime: '10:00 AM', endTime: '06:00 PM' },
 ];
 export const STANDARD_SHIFT_IDS = STANDARD_SHIFTS.map((s) => s.id);
 
-// Dropdown ke liye: hamesha First, Second aur General shift. Server se mili shift ka time (agar admin ne badla ho) use hota hai.
+// Dropdown ke liye: hamesha First, Second, Third aur General shift. Server se mili shift ka time (agar admin ne badla ho) use hota hai.
 export function standardShiftOptions<T extends { id: string; name: string; startTime: string; endTime: string }>(shifts: T[]) {
   return STANDARD_SHIFTS.map((std) => shifts.find((s) => s.id === std.id) ?? std);
 }

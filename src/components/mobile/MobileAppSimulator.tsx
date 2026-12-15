@@ -19,6 +19,7 @@ import { RegularizationModal } from './RegularizationModal';
 import { OfflineQueueModal } from './OfflineQueueModal';
 import { ClientCheckInModal } from './ClientCheckInModal';
 import { ExpenseModule } from './ExpenseModule';
+import { greetingFor } from '../../utils/greeting';
 import { RecoveryModule } from './RecoveryModule';
 import {
   ShieldCheck,
@@ -104,6 +105,12 @@ export function MobileAppSimulator({
   const [showOfflineModal, setShowOfflineModal] = useState(false);
   const [showClientCheckIn, setShowClientCheckIn] = useState(false);
   const [showExpense, setShowExpense] = useState(false);
+  // Greeting time ke hisaab se badalta hai (app khuli rahe tab bhi har minute check)
+  const [greeting, setGreeting] = useState(() => greetingFor());
+  useEffect(() => {
+    const t = setInterval(() => setGreeting(greetingFor()), 60000);
+    return () => clearInterval(t);
+  }, []);
   const [showRecovery, setShowRecovery] = useState(false);
   const isFieldWork = employee.workType === 'FIELD_WORK'; // Expense aur Recovery sirf field work wale ko
 
@@ -252,7 +259,7 @@ export function MobileAppSimulator({
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-slate-500">Good Morning 👋</span>
+              <span className="text-[11px] text-slate-500">{greeting} 👋</span>
               <span className={`px-1.5 py-0.2 rounded font-mono text-[9px] font-bold ${employee.workType === 'FIELD_WORK' ? 'bg-blue-100 text-blue-700 border border-blue-200' : 'bg-indigo-100 text-indigo-700 border border-indigo-200'}`}>
                 {employee.workType === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)'}
               </span>

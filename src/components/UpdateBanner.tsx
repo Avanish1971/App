@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import { BASE_URL } from '../lib/api';
 
-// vite.config.ts is value ko build ke waqt daalta hai
 declare const __APP_VERSION__: string;
 
 export function UpdateBanner() {
@@ -9,21 +9,22 @@ export function UpdateBanner() {
   useEffect(() => {
     async function check() {
       try {
-        const res = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' });
+        const res = await fetch(`${BASE_URL}/version.json?t=${Date.now()}`, {
+          cache: 'no-store',
+          headers: { 'ngrok-skip-browser-warning': 'true' },
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (data.version && data.version !== __APP_VERSION__) {
           setUpdateAvailable(true);
         }
-      } catch {
-        // version.json nahi mili (jaise dev mode me) ya internet nahi: kuch mat karo
-      }
+      } catch {}
     }
 
     check();
-    const timer = setInterval(check, 60000); // har 1 minute me check
+    const timer = setInterval(check, 30000);
     const onVisible = () => {
-      if (document.visibilityState === 'visible') check(); // app wapas khulte hi check
+      if (document.visibilityState === 'visible') check();
     };
     document.addEventListener('visibilitychange', onVisible);
 

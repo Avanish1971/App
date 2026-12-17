@@ -8,8 +8,8 @@ const config: CapacitorConfig = {
   android: { allowMixedContent: true },
   plugins: {
     CapacitorUpdater: {
-      autoUpdate: true,
-      updateUrl: 'https://mouth-merry-sponsors-democrats.trycloudflare.com/ota/update.json',
+      autoUpdate: false,
+      updateUrl: 'https://rajarshishahugramin.in',
       statsUrl: '',
     },
   },

@@ -32,11 +32,24 @@ import type { MailAccountInfo, MailAccountInput, MailFolder, MailListResponse, M
 //  1) .env me VITE_API_URL ho to wahi
 //  2) site laptop par (localhost) khuli ho to laptop ka backend  ()
 //  3) baaki sab jagah (AWS website, phone ka app) AWS ka backend
-export const BASE_URL = (typeof window !== 'undefined' && !Capacitor.isNativePlatform() && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://NEW_DOMAIN');
+let DYNAMIC_API_URL = 'https://mouth-merry-sponsors-democrats.trycloudflare.com';
+export function getBaseUrl() {
+  if (typeof window !== 'undefined' && !Capacitor.isNativePlatform() && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+    return 'http://localhost:5000';
+  }
+  return localStorage.getItem('geoattend_dynamic_api') || DYNAMIC_API_URL;
+}
+export function setDynamicApiUrl(url: string) {
+  if (url && url.startsWith('http')) {
+    DYNAMIC_API_URL = url;
+    localStorage.setItem('geoattend_dynamic_api', url);
+  }
+}
+export const BASE_URL = getBaseUrl();
 
 async function request<T>(path: string, options?: RequestInit, withAuth = true): Promise<T> {
   const token = withAuth ? getToken() : null;
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${getBaseUrl()}${path}`, {
     ...options,
     headers: {
       'Content-Type': 'application/json',
@@ -54,14 +67,14 @@ async function request<T>(path: string, options?: RequestInit, withAuth = true):
       // JSON jawab nahi aaya = server ko ye route pata hi nahi: server ka naya code deploy nahi hua
       throw new Error('Server me ye feature abhi nahi hai (404). Backend ka naya code deploy karke server restart karo.');
     }
-    throw new Error(body.error || `Request failed: ${res.status} ${BASE_URL}${path}`);
+    throw new Error(body.error || `Request failed: ${res.status} ${getBaseUrl()}${path}`);
   }
   return res.json();
 }
 
 // Server photo ka path deta hai (/api/photos/<token>); use poora link bana do taaki <img> me dikhe
 export const resolveAvatar = (avatar?: string) =>
-  avatar && avatar.startsWith('/') ? `${BASE_URL}${avatar}` : avatar || '';
+  avatar && avatar.startsWith('/') ? `${getBaseUrl()}${avatar}` : avatar || '';
 const withAvatar = <T extends { avatar?: string }>(e: T): T => ({ ...e, avatar: resolveAvatar(e.avatar) });
 
 // ---- Employees ----
@@ -262,7 +275,7 @@ export const deleteEmployeeDocumentApi = (employeeId: string, docId: string) =>
 // File dekhne ke liye: token ke saath download karke naye tab me kholo
 export async function openEmployeeDocumentApi(employeeId: string, docId: string) {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}/api/employees/${employeeId}/documents/${docId}/file`, {
+  const res = await fetch(`${getBaseUrl()}/api/employees/${employeeId}/documents/${docId}/file`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) {
@@ -319,7 +332,7 @@ export const getClientVisitsApi = (params: { date?: string; from?: string; to?: 
 // Photo token ke saath laao aur <img> ke liye object URL do
 export async function fetchClientVisitPhotoUrl(visitId: string, kind: 'selfie' | 'site'): Promise<string> {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}/api/client-visits/${visitId}/photo/${kind}`, {
+  const res = await fetch(`${getBaseUrl()}/api/client-visits/${visitId}/photo/${kind}`, {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) throw new Error('Photo nahi mili');
@@ -333,7 +346,7 @@ export const getPublicCompanyApi = (code: string) =>
 export const saveCompanyApi = (payload: { name: string; logoBase64?: string; logoMime?: string; removeLogo?: boolean; empPrefix?: string; renameExisting?: boolean }) =>
   request<CompanyInfo>('/api/company', { method: 'PUT', body: JSON.stringify(payload) });
 export const companyLogoUrl = (code: string, updatedAt?: string) =>
-  `${BASE_URL}/api/company/logo?code=${encodeURIComponent(code)}&v=${encodeURIComponent(updatedAt || '')}`;
+  `${getBaseUrl()}/api/company/logo?code=${encodeURIComponent(code)}&v=${encodeURIComponent(updatedAt || '')}`;
 
 // ---- Salary slips ----
 // Admin
@@ -355,7 +368,7 @@ export const getMySalarySlipsApi = () => request<SalarySlip[]>('/api/me/salary-s
 // Token ke saath file laao (blob)
 export async function fetchProtectedBlob(path: string): Promise<Blob> {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  const res = await fetch(`${getBaseUrl()}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     throw new Error(body.error || 'File nahi mil paayi');
@@ -367,7 +380,7 @@ export const fetchEmployeeSalarySlipBlob = (employeeId: string, slipId: string) 
 // 3 minute ka download link: phone me file-save plugin na ho to browser me khol kar download karte hain
 export const getMySalarySlipLinkApi = async (slipId: string) => {
   const { path } = await request<{ path: string }>(`/api/me/salary-slips/${slipId}/link`, { method: 'POST' });
-  return `${BASE_URL}${path}`;
+  return `${getBaseUrl()}${path}`;
 };
 export const fetchMySalarySlipBlob = (slipId: string) => fetchProtectedBlob(`/api/me/salary-slips/${slipId}/file`);
 
@@ -432,7 +445,7 @@ export const deletePortalUserApi = (id: string) => request<{ ok: boolean }>(`/ap
 // Photo login token ke saath laao aur <img> ke liye object URL do (seedha <img src> me login nahi chalta)
 export async function fetchProtectedPhotoUrl(path: string): Promise<string> {
   const token = getToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(`${getBaseUrl()}${path}`, {
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'ngrok-skip-browser-warning': 'true' },
   });
   if (!res.ok) throw new Error('Photo nahi mili');

@@ -3,7 +3,7 @@ import { Filesystem, Directory } from '@capacitor/filesystem';
 import { CapacitorUpdater, BundleInfo } from '@capgo/capacitor-updater';
 import { setDynamicApiUrl } from './api';
 
-const PERMANENT_OTA_JSON = 'https://rajarshishahugramin.in';
+const PERMANENT_OTA_JSON = 'https://rajarshishahugramin.in/ota/update.json';
 const APPLIED_VER_KEY = 'geoattend_ota_version';
 
 let pendingBundle: BundleInfo | null = null;

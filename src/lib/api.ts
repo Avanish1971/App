@@ -32,7 +32,7 @@ import type { MailAccountInfo, MailAccountInput, MailFolder, MailListResponse, M
 //  1) .env me VITE_API_URL ho to wahi
 //  2) site laptop par (localhost) khuli ho to laptop ka backend  ()
 //  3) baaki sab jagah (AWS website, phone ka app) AWS ka backend
-export const BASE_URL = (typeof window !== 'undefined' && !Capacitor.isNativePlatform() && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev');
+export const BASE_URL = (typeof window !== 'undefined' && !Capacitor.isNativePlatform() && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') ? 'http://localhost:5000' : 'https://NEW_DOMAIN');
 
 async function request<T>(path: string, options?: RequestInit, withAuth = true): Promise<T> {
   const token = withAuth ? getToken() : null;
@@ -403,7 +403,7 @@ export const sendMailApi = (payload: SendMailPayload) =>
 // Attachment: login token ke saath file lao (seedha link se nahi khulti), phir laptop me save karo
 export async function downloadMailAttachmentApi(folder: string, uid: number, index: number): Promise<Blob> {
   const local = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-  const base = BASE_URL || (local ? 'http://localhost:5000' : 'https://jasmine-edition-panning.ngrok-free.dev');
+  const base = BASE_URL || (local ? 'http://localhost:5000' : 'https://NEW_DOMAIN');
   const token = getToken();
   const res = await fetch(`${base}/api/mail/messages/${uid}/attachments/${index}?folder=${enc(folder)}`, {
     headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), 'ngrok-skip-browser-warning': 'true' },

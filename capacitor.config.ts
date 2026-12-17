@@ -9,7 +9,7 @@ const config: CapacitorConfig = {
   plugins: {
     CapacitorUpdater: {
       autoUpdate: true,
-      updateUrl: 'https://jasmine-edition-panning.ngrok-free.dev/ota/update.json',
+      updateUrl: 'https://mouth-merry-sponsors-democrats.trycloudflare.com/ota/update.json',
       statsUrl: '',
     },
   },

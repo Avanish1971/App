@@ -10,8 +10,8 @@
 	},
 	"plugins": {
 		"CapacitorUpdater": {
-			"autoUpdate": true,
-			"updateUrl": "https://jasmine-edition-panning.ngrok-free.dev/ota/update.json",
+			"autoUpdate": false,
+			"updateUrl": "https://rajarshishahugramin.in/ota/update.json",
 			"statsUrl": ""
 		}
 	}

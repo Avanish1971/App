@@ -70,6 +70,19 @@ async function audit(action, employee, details) {
   }
 }
 
+// GET /api/employees/documents-summary -> sabhi employees ke documents ki list (file ka data nahi, sirf naam / type)
+// "All Employee Details" table ke liye (ek hi request me). Admin ya jise Employee Details ka access ho.
+router.get('/documents-summary', async (req, res) => {
+  try {
+    if (req.portal && !(req.portal.permissions && req.portal.permissions.employees)) {
+      return res.status(403).json({ error: 'Documents dekhne ke liye Employee Details ka access chahiye' });
+    }
+    res.json(await EmployeeDocument.find({}, '-data').sort({ createdAt: 1 }).lean());
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/employees - sab employees
 // Staff (admin ka diya hua access) ko login password / ID kabhi nahi milta, kisi bhi response me.
 // Pehchan / bank / salary tabhi jab uske paas Employee Details (ya salary ke liye Salary Slip) ka access ho.

@@ -244,6 +244,9 @@ export const getMyLeaveBalanceApi = () => request<LeaveBalance>('/api/me/leave-b
 export const getEmployeeDocumentsApi = (employeeId: string) =>
   request<EmployeeDocument[]>(`/api/employees/${employeeId}/documents`);
 
+// Sabhi employees ke documents ki list ek saath (All Employee Details table ke liye)
+export const getAllEmployeeDocumentsApi = () => request<EmployeeDocument[]>('/api/employees/documents-summary');
+
 export const uploadEmployeeDocumentApi = (
   employeeId: string,
   doc: { type: EmployeeDocType; label?: string; fileName: string; mimeType: string; dataBase64: string }

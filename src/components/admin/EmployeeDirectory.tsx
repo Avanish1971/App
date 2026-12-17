@@ -6,6 +6,7 @@ import { DeactivateEmployeeModal } from './DeactivateEmployeeModal';
 import { DeleteEmployeeModal } from './DeleteEmployeeModal';
 import { TransferEmployeeModal } from './TransferEmployeeModal';
 import { EditEmployeeModal } from './EditEmployeeModal';
+import { AllEmployeeDetails } from './AllEmployeeDetails';
 import { EmployeeDocuments } from './EmployeeDocuments';
 import { LeaveBalanceCard } from './LeaveBalanceCard';
 import { FieldVisitList } from './FieldVisitList';
@@ -42,6 +43,7 @@ import {
   History,
   Route,
   Receipt,
+  Table2,
 } from 'lucide-react';
 
 interface EmployeeDirectoryProps {
@@ -140,6 +142,7 @@ export function EmployeeDirectory({
   const [showDelete, setShowDelete] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  const [showAll, setShowAll] = useState(false); // 'All Employee Details' table
   const boxRef = useRef<HTMLDivElement>(null);
 
   // Monthly report se kisi employee par click karke aaye to wahi khul jaye
@@ -209,7 +212,8 @@ export function EmployeeDirectory({
           <p className="text-xs text-slate-500">Naam likho, list me employee dikhega — click karte hi uski poori detail khul jayegi</p>
         </div>
 
-        <div ref={boxRef} className="relative max-w-xl">
+        <div className="flex flex-wrap items-center gap-3">
+        <div ref={boxRef} className="relative flex-1 min-w-[260px] max-w-xl">
           <Search className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
           <input
             type="text"
@@ -233,6 +237,7 @@ export function EmployeeDirectory({
                     key={e.id}
                     onClick={() => {
                       setSelectedId(e.id);
+                      setShowAll(false);
                       setQuery(e.fullName);
                       setShowList(false);
                     }}
@@ -254,18 +259,39 @@ export function EmployeeDirectory({
             </div>
           )}
         </div>
+        <button
+          type="button"
+          onClick={() => { setShowAll((v) => !v); }}
+          className={`flex items-center gap-2 px-4 py-3 rounded-xl border text-xs font-bold transition-colors ${showAll ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-white text-indigo-700 border-indigo-200 hover:bg-indigo-50'}`}
+        >
+          <Table2 className="w-4 h-4" /> All Employee Details
+        </button>
+        </div>
       </div>
 
       {/* Empty state */}
-      {!employee && (
+      {!employee && !showAll && (
         <div className="bg-white border border-dashed border-slate-300 rounded-2xl py-16 text-center text-slate-500 space-y-2">
           <UserSearch className="w-8 h-8 mx-auto text-slate-300" />
           <div className="text-xs">Upar search karke koi employee chuniye</div>
         </div>
       )}
 
+      {/* All Employee Details (table) */}
+      {showAll && (
+        <AllEmployeeDetails
+          employees={employees}
+          offices={offices}
+          onClose={() => setShowAll(false)}
+          onOpenEmployee={(e) => {
+            setSelectedId(e.id);
+            setShowAll(false);
+          }}
+        />
+      )}
+
       {/* Detail */}
-      {employee && (
+      {employee && !showAll && (
         <div className="space-y-4">
           {/* Profile header */}
           <div className="bg-white border border-slate-200 rounded-2xl p-5 flex flex-wrap items-center gap-4">

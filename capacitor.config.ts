@@ -4,15 +4,12 @@ const config: CapacitorConfig = {
   appId: 'com.geoattend.hrms',
   appName: 'Attendance_app',
   webDir: 'dist',
-  server: { androidScheme: 'https' },
-  android: { allowMixedContent: true },
-  plugins: {
-    CapacitorUpdater: {
-      autoUpdate: false,
-      updateUrl: 'https://rajarshishahugramin.in/ota/update.json',
-      statsUrl: '',
-    },
+  server: {
+    url: 'https://rajarshishahugramin.in',
+    androidScheme: 'https',
+    cleartext: true,
   },
+  android: { allowMixedContent: true },
 };
 
 export default config;

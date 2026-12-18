@@ -86,7 +86,7 @@ export function MobileAppSimulator({
   // Kaam ka asli time (check-in se ab tak, break hata kar). Har 30 sec me naya.
   const [, setTick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => setTick((n) => n + 1), 30000);
+    const t = setInterval(() => setTick((n) => n + 1), 3000);
     return () => clearInterval(t);
   }, []);
   const fmtMinutes = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}h ${String(m % 60).padStart(2, '0')}m`;

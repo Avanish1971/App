@@ -14,7 +14,7 @@ export const openOuting = (r?: AttendanceRecord | null): Outing | null => {
 export function OutingBadge({ record }: { record?: AttendanceRecord | null }) {
   const [, tick] = useState(0);
   useEffect(() => {
-    const t = setInterval(() => tick((n) => n + 1), 30000);
+    const t = setInterval(() => tick((n) => n + 1), 3000);
     return () => clearInterval(t);
   }, []);
 

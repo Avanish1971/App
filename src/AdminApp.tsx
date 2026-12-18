@@ -221,7 +221,7 @@ export default function AdminApp() {
       } catch {
         // network atka to agli baar phir koshish hogi
       }
-    }, 30000);
+    }, 1500);
     return () => clearInterval(timer);
   }, [authed, isLoading, loadError]);
 

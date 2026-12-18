@@ -52,7 +52,7 @@ export function RecoveryPanel({ employees, onReviewed }: { employees: Employee[]
   );
   useEffect(() => {
     load();
-    const t = setInterval(() => !document.hidden && load(true), 30000);
+    const t = setInterval(() => !document.hidden && load(true), 3000);
     return () => clearInterval(t);
   }, [load]);
 

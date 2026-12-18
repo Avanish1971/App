@@ -91,7 +91,7 @@ export function AddEmployeeModal({ offices, shifts, employees, onAddEmployee, on
   const [workMode, setWorkMode] = useState<'DIRECT' | 'TRAINING'>('DIRECT');
   const [trainingMonths, setTrainingMonths] = useState(3);
   const [trainingStipend, setTrainingStipend] = useState(10000);
-  const [basicMonthly, setBasicMonthly] = useState(30000);
+  const [basicMonthly, setBasicMonthly] = useState(3000);
 
   // ---- Leave quota (saal bhar ki fix leave) ----
   const [casual, setCasual] = useState(12);

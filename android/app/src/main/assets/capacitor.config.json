@@ -3,16 +3,11 @@
 	"appName": "Attendance_app",
 	"webDir": "dist",
 	"server": {
-		"androidScheme": "https"
+		"url": "https://rajarshishahugramin.in",
+		"androidScheme": "https",
+		"cleartext": true
 	},
 	"android": {
 		"allowMixedContent": true
-	},
-	"plugins": {
-		"CapacitorUpdater": {
-			"autoUpdate": false,
-			"updateUrl": "https://rajarshishahugramin.in/ota/update.json",
-			"statsUrl": ""
-		}
 	}
 }

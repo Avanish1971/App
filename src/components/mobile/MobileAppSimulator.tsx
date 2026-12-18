@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Avatar } from '../admin/Avatar';
-import {
+import { Shift,
   Employee,
   Office,
   AttendanceRecord,
@@ -43,6 +43,8 @@ import {
 interface MobileAppSimulatorProps {
   employee: Employee;
   office: Office;
+  // Employee ko assign ki gayi shift (admin ne jo set ki). Office ka default time nahi dikhate.
+  shift?: Shift | null;
   attendance: AttendanceRecord;
   payrollItem: IndianPayrollItem;
   leaves: LeaveRequest[];
@@ -60,6 +62,7 @@ interface MobileAppSimulatorProps {
 export function MobileAppSimulator({
   employee,
   office,
+  shift,
   attendance,
   payrollItem,
   leaves,
@@ -282,7 +285,7 @@ export function MobileAppSimulator({
               <Building className="w-3.5 h-3.5" />
               <span>{office.name}</span>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">{office.workingHours || ''}</span>
+            <span className="text-[10px] text-slate-500 font-mono">{shift && shift.startTime && shift.endTime ? `${shift.startTime} – ${shift.endTime}` : 'Shift assign nahi hai'}</span>
           </div>
           <div className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${hasFix && geoResult.verdict === 'VERIFIED' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}>
             <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />

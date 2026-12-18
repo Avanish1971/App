@@ -225,6 +225,7 @@ export default function MobileApp() {
       <MobileAppSimulator
         employee={e}
         office={me.office}
+        shift={me.shift}
         attendance={attendance}
         payrollItem={payrollItem}
         livePosition={livePosition}

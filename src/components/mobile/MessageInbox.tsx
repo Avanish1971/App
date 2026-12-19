@@ -81,15 +81,16 @@ export function MessageInbox({ enabled }: { enabled: boolean }) {
         </button>
       )}
 
-      {/* Floating bell (bottom nav ke upar) */}
+      {/* Bell (upar top bar me) */}
       <button
         onClick={openInbox}
         aria-label="Messages"
-        className="fixed right-4 bottom-20 z-[60] w-12 h-12 rounded-full bg-indigo-600 text-white shadow-xl shadow-indigo-600/40 flex items-center justify-center"
+        className="fixed right-4 z-[60] w-10 h-10 rounded-full bg-white/15 border border-white/25 backdrop-blur text-white flex items-center justify-center active:scale-95"
+        style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}
       >
         <Bell className="w-5 h-5" />
         {unread > 0 && (
-          <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-white">
+          <span className="absolute -top-1 -right-1 min-w-[1.25rem] h-5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center border-2 border-[#6a52e5]">
             {unread > 9 ? '9+' : unread}
           </span>
         )}

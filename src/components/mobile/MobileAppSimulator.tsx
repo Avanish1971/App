@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Avatar } from '../admin/Avatar';
-import { Shift,
+import {
   Employee,
   Office,
   AttendanceRecord,
@@ -43,8 +43,6 @@ import {
 interface MobileAppSimulatorProps {
   employee: Employee;
   office: Office;
-  // Employee ko assign ki gayi shift (admin ne jo set ki). Office ka default time nahi dikhate.
-  shift?: Shift | null;
   attendance: AttendanceRecord;
   payrollItem: IndianPayrollItem;
   leaves: LeaveRequest[];
@@ -62,7 +60,6 @@ interface MobileAppSimulatorProps {
 export function MobileAppSimulator({
   employee,
   office,
-  shift,
   attendance,
   payrollItem,
   leaves,
@@ -236,273 +233,306 @@ export function MobileAppSimulator({
     onUpdateAttendance({ ...attendance, events: newEvents });
   };
 
+  const workTypeLabel = employee.workType === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)';
+  const geoOk = hasFix && geoResult.verdict === 'VERIFIED';
+  const statusPillCls =
+    attendance.status === 'PRESENT' || attendance.status === 'ON_DUTY' || attendance.status === 'CHECKED_OUT'
+      ? 'from-emerald-500 to-green-500'
+      : attendance.status === 'HALF_DAY'
+      ? 'from-orange-500 to-amber-500'
+      : 'from-amber-500 to-yellow-500';
+  const primaryBtnCls = 'bg-gradient-to-r from-blue-600 via-violet-600 to-teal-500';
+  const cardCls = 'bg-white/95 border border-white rounded-[26px] shadow-[0_10px_30px_-8px_rgba(79,70,229,0.22)]';
+
   return (
-    <div className="flex-1 bg-gradient-to-b from-blue-50 via-white to-slate-50 min-h-screen flex flex-col relative text-slate-800 font-sans antialiased">
-      {/* Real Mobile Top Bar Status look */}
-      {/* <div className="pt-3 px-6 pb-2 flex justify-between items-center text-[11px] text-slate-500 font-mono select-none">
-        <div className="flex items-center gap-1.5">
-          {isOffline ? <WifiOff className="w-3 h-3 text-amber-500" /> : <Wifi className="w-3 h-3 text-emerald-500" />}
-          <div className="w-4 h-2 rounded-sm border border-slate-400 flex items-center p-0.5">
-            <div className="w-2.5 h-full bg-emerald-500 rounded-xs" />
+    <div className="flex-1 min-h-screen flex flex-col relative text-slate-800 font-sans antialiased bg-[#f3f5fb]">
+      {/* ===== Top bar: company logo + naam (bell MessageInbox se isi bar par aati hai) ===== */}
+      <div
+        className="fixed top-0 left-0 right-0 z-40 bg-gradient-to-r from-[#4f63e6] to-[#7a4fe4] border-b border-white/20 shadow-md shadow-indigo-900/10"
+        style={{ paddingTop: 'env(safe-area-inset-top, 0px)' }}
+      >
+        <div className="h-14 pl-4 pr-28 flex items-center gap-3">
+          {logoUrl ? (
+            <img src={logoUrl} alt={companyName} className="w-9 h-9 rounded-xl bg-white object-contain p-1 shadow" />
+          ) : (
+            <div className="w-9 h-9 rounded-xl bg-white/90 text-indigo-600 font-black flex items-center justify-center shadow">
+              {(companyName || 'S').charAt(0).toUpperCase()}
+            </div>
+          )}
+          <span className="text-white font-bold text-[15px] truncate">{companyName || 'Smart Attendance'}</span>
+        </div>
+        <button
+          onClick={onLogout}
+          title="Logout"
+          className="absolute right-16 w-10 h-10 rounded-full bg-white/15 border border-white/25 backdrop-blur flex items-center justify-center active:scale-95"
+          style={{ top: 'calc(env(safe-area-inset-top, 0px) + 8px)' }}
+        >
+          <Lock className="w-4 h-4 text-white" />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto pb-32 text-sm">
+        {/* ===== Hero: gradient + profile ===== */}
+        <div
+          className="relative text-center text-white pb-16 rounded-b-[40px] overflow-hidden"
+          style={{
+            paddingTop: 'calc(env(safe-area-inset-top, 0px) + 56px + 22px)',
+            background: 'linear-gradient(165deg, #3f6cf0 0%, #7b3fe4 52%, #19b8a6 115%)',
+          }}
+        >
+          <div className="absolute -top-10 -left-10 w-48 h-48 rounded-full bg-white/10 blur-2xl" />
+          <div className="absolute bottom-0 -right-10 w-56 h-56 rounded-full bg-teal-300/20 blur-3xl" />
+
+          <div className="relative flex flex-col items-center">
+            <div
+              className="p-[5px] rounded-full shadow-2xl shadow-indigo-900/40"
+              style={{ background: 'conic-gradient(from 200deg, #34d399, #38bdf8, #a78bfa, #fb923c, #34d399)' }}
+            >
+              <div className="p-1 rounded-full bg-white">
+                <Avatar src={employee.avatar} name={employee.fullName} className="w-28 h-28 rounded-full object-cover" />
+              </div>
+            </div>
+
+            <div className="mt-4 text-[26px] leading-tight font-extrabold tracking-tight px-6">
+              <div>{greeting} 👋</div>
+              <div className="break-words">{employee.fullName}</div>
+            </div>
+            <div className="mt-1.5 text-xs text-white/70 font-mono tracking-wide">ID: {employee.loginId}</div>
+            <span
+              className={`mt-2.5 px-4 py-1 rounded-full text-[11px] font-mono font-bold text-white shadow-lg ${
+                employee.workType === 'FIELD_WORK'
+                  ? 'bg-gradient-to-r from-rose-400 to-orange-400 shadow-orange-900/30'
+                  : 'bg-gradient-to-r from-sky-400 to-indigo-400 shadow-indigo-900/30'
+              }`}
+            >
+              {workTypeLabel}
+            </span>
           </div>
         </div>
-      </div> */}
 
-      {/* Main Full Screen Viewport Area */}
-      <div className="flex-1 overflow-y-auto px-4 py-2 space-y-3.5 pb-24 text-xs">
-        {/* Company naam + logo (admin ne jo set kiya) */}
-        {(companyName || logoUrl) && (
-          <div className="flex items-center gap-2">
-            {logoUrl && <img src={logoUrl} alt={companyName} className="h-7 max-w-[88px] object-contain" />}
-            {companyName && <span className="text-[11px] font-bold text-slate-700 truncate">{companyName}</span>}
+        <div className="px-4 -mt-9 space-y-4 relative">
+          {/* ===== Office + Geofence ===== */}
+          <div className={`${cardCls} p-4 space-y-3`}>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-indigo-800 font-bold text-[15px] min-w-0">
+                <Building className="w-4 h-4 text-indigo-500 shrink-0" />
+                <span className="truncate">{office.name}</span>
+              </div>
+              {office.workingHours && (
+                <span className="shrink-0 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] text-slate-600 font-mono">
+                  {office.workingHours}
+                </span>
+              )}
+            </div>
+            <div
+              className={`p-3.5 rounded-2xl border flex items-start gap-3 ${
+                geoOk ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-orange-50 border-orange-200 text-orange-700'
+              }`}
+            >
+              <ShieldCheck className={`w-5 h-5 shrink-0 mt-0.5 ${geoOk ? 'text-emerald-500' : 'text-orange-500'}`} />
+              <div className="min-w-0">
+                <div className="font-bold text-[15px]">
+                  {!hasFix ? 'Location detect ho rahi hai…' : geoResult.isInside ? 'Location Verified Inside Geofence' : 'Office geofence ke bahar'}
+                </div>
+                <div className="text-xs text-slate-600 mt-0.5 leading-relaxed">{hasFix ? geoResult.message : locationMessage}</div>
+                {!hasFix && (locationStatus === 'denied' || locationStatus === 'gpsoff' || locationStatus === 'unavailable') && (
+                  <button onClick={() => openLocationSettings()} className="mt-2 text-xs font-bold text-indigo-700 underline">
+                    Settings kholo
+                  </button>
+                )}
+              </div>
+            </div>
           </div>
-        )}
 
-        {/* Profile Card */}
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] text-slate-500">{greeting} 👋</span>
-              <span className={`px-1.5 py-0.2 rounded font-mono text-[9px] font-bold ${employee.workType === 'FIELD_WORK' ? 'bg-blue-100 text-blue-700 border border-blue-200' : 'bg-indigo-100 text-indigo-700 border border-indigo-200'}`}>
-                {employee.workType === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)'}
+          {/* ===== Today's Status ===== */}
+          <div className={`${cardCls} p-4 space-y-3.5`}>
+            <div className="flex items-center justify-between">
+              <span className="text-[15px] font-bold text-slate-800">Today's Status</span>
+              <span className={`px-3.5 py-1 rounded-full font-bold text-[11px] tracking-wide text-white shadow bg-gradient-to-r ${statusPillCls}`}>
+                {attendance.status === 'ON_DUTY'
+                  ? 'PRESENT (On-Duty)'
+                  : attendance.status === 'HALF_DAY'
+                  ? 'HALF DAY'
+                  : attendance.status === 'CHECKED_OUT'
+                  ? 'CHECKED OUT'
+                  : attendance.status}
               </span>
             </div>
-            <div className="font-extrabold text-base text-slate-900 tracking-tight">{employee.fullName}</div>
-            <div className="text-[10px] text-slate-500 font-mono">ID: {employee.loginId}</div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button onClick={onLogout} title="Logout" className="w-7 h-7 rounded-lg bg-white text-slate-500 flex items-center justify-center border border-slate-200 shadow-sm">
-              <Lock className="w-3.5 h-3.5 text-slate-500" />
-            </button>
-            <Avatar src={employee.avatar} name={employee.fullName} className="w-10 h-10 rounded-full border-2 border-blue-400 object-cover" />
-          </div>
-        </div>
 
-        {/* Office Radius Boundary Check */}
-        <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-3.5 space-y-2">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-1.5 text-blue-600 font-semibold text-[11px]">
-              <Building className="w-3.5 h-3.5" />
-              <span>{office.name}</span>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="bg-blue-50 border border-blue-200 rounded-2xl p-3 flex items-center gap-2.5">
+                <Clock className="w-5 h-5 text-blue-500 shrink-0" />
+                <div>
+                  <div className="text-[11px] text-slate-500">Check-In Time</div>
+                  <div className="text-[15px] font-extrabold text-slate-900">{attendance.checkInTime || '--:--'}</div>
+                </div>
+              </div>
+              <div className="bg-amber-50 border border-amber-200 rounded-2xl p-3 flex items-center gap-2.5">
+                <Coffee className="w-5 h-5 text-amber-500 shrink-0" />
+                <div>
+                  <div className="text-[11px] text-slate-500">
+                    {attendance.status === 'ON_BREAK' ? 'Break Elapsed' : 'Working Time'}
+                  </div>
+                  <div className="text-[15px] font-extrabold text-slate-900">
+                    {attendance.status === 'ON_BREAK'
+                      ? `${Math.floor(breakTimerSeconds / 60)}m ${breakTimerSeconds % 60}s`
+                      : workedLabel()}
+                  </div>
+                </div>
+              </div>
             </div>
-            <span className="text-[10px] text-slate-500 font-mono">{shift && shift.startTime && shift.endTime ? `${shift.startTime} – ${shift.endTime}` : 'Shift assign nahi hai'}</span>
+
+            {(attendance.totalOutMinutes || 0) > 0 && (
+              <div className="w-full py-2.5 px-3 rounded-2xl text-xs font-medium text-center bg-amber-50 border border-amber-200 text-amber-800">
+                Aaj office se bahar: {attendance.totalOutMinutes} min ({(attendance.outings || []).length} baar)
+              </div>
+            )}
+
+            {employee.workType === 'FIELD_WORK' && attendance.locationType && attendance.status !== 'SCHEDULED' && (
+              <div
+                className={`w-full py-3 px-3 rounded-2xl text-[13px] font-semibold text-center border ${
+                  attendance.locationType === 'OFFICE' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-cyan-50 border-cyan-200 text-cyan-700'
+                }`}
+              >
+                {attendance.locationType === 'OFFICE' ? '✓ Abhi aap office me kaam kar rahe ho (PRESENT)' : 'Abhi aap field par ho (ON-DUTY)'}
+              </div>
+            )}
+
+            {attendance.status === 'ABSENT' && (
+              <div className="w-full py-3 px-3.5 border text-xs font-medium rounded-2xl text-center bg-rose-50 border-rose-200 text-rose-700 leading-relaxed">
+                Aaj working hours me aap na office aaye, na field work kiya, isliye attendance ABSENT hai. Working hours ke baad aane par attendance nahi lagti. Galti ho to Regularize karo.
+              </div>
+            )}
+
+            {attendance.status === 'HALF_DAY' || attendance.status === 'CHECKED_OUT' ? (
+              <div
+                className={`w-full py-3 px-3.5 border text-xs font-medium rounded-2xl text-center leading-relaxed ${
+                  attendance.status === 'HALF_DAY' ? 'bg-orange-50 border-orange-200 text-orange-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
+                }`}
+              >
+                {attendance.status === 'HALF_DAY'
+                  ? 'Aap shift ke beech me office se bahar chale gaye, isliye aaj ka attendance HALF DAY hai. Galti ho to Regularize karo.'
+                  : `Aaj ka kaam poora. Check-out: ${attendance.checkOutTime || '--'}`}
+              </div>
+            ) : employee.workType === 'FIELD_WORK' ? (
+              attendance.status === 'SCHEDULED' || attendance.status === 'OUTSIDE_GEOFENCE' ? (
+                <div className="w-full py-3 px-3.5 bg-blue-50 border border-blue-200 text-blue-700 text-xs font-medium rounded-2xl text-center leading-relaxed">
+                  Office me aate hi hazri <strong>apne aap</strong> lagegi. Client ke paas ho to neeche <strong>Client Site Check-In</strong> karo
+                </div>
+              ) : (
+                <button
+                  onClick={handleToggleBreak}
+                  className={`w-full py-3.5 rounded-2xl font-bold text-[15px] text-white shadow-lg active:scale-[0.98] transition-transform flex items-center justify-center gap-1.5 ${
+                    attendance.status === 'ON_BREAK' ? 'bg-emerald-500 shadow-emerald-500/30' : `${primaryBtnCls} shadow-indigo-500/30`
+                  }`}
+                >
+                  {attendance.status === 'ON_BREAK' ? 'Resume Work' : 'Take Break'}
+                </button>
+              )
+            ) : attendance.status === 'SCHEDULED' || attendance.status === 'OUTSIDE_GEOFENCE' ? (
+              <>
+                <button
+                  onClick={handleCheckIn}
+                  className={`w-full py-3.5 ${primaryBtnCls} text-white font-bold text-[15px] rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-indigo-500/30 active:scale-[0.98] transition-transform`}
+                >
+                  <MapPin className="w-4 h-4" />
+                  Check-In (Office Geofence)
+                </button>
+                {checkInMsg && (
+                  <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-2xl p-3 text-center leading-relaxed">{checkInMsg}</div>
+                )}
+              </>
+            ) : (
+              <button
+                onClick={handleToggleBreak}
+                className={`w-full py-3.5 rounded-2xl font-bold text-[15px] text-white shadow-lg active:scale-[0.98] transition-transform flex items-center justify-center gap-1.5 ${
+                  attendance.status === 'ON_BREAK' ? 'bg-emerald-500 shadow-emerald-500/30' : `${primaryBtnCls} shadow-indigo-500/30`
+                }`}
+              >
+                {attendance.status === 'ON_BREAK' ? 'Resume Work' : 'Take Break'}
+              </button>
+            )}
           </div>
-          <div className={`p-2.5 rounded-xl border text-[11px] flex items-start gap-2 ${hasFix && geoResult.verdict === 'VERIFIED' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-amber-50 border-amber-200 text-amber-700'}`}>
-            <ShieldCheck className="w-4 h-4 text-emerald-500 shrink-0 mt-0.5" />
-            <div>
-              <div className="font-bold">{!hasFix ? 'Location detect ho rahi hai…' : geoResult.isInside ? 'Location Verified Inside Geofence' : 'Office geofence ke bahar'}</div>
-              <div className="text-[10px] text-slate-600 opacity-90">{hasFix ? geoResult.message : locationMessage}</div>
-              {!hasFix && (locationStatus === 'denied' || locationStatus === 'gpsoff' || locationStatus === 'unavailable') && (
-                <button onClick={() => openLocationSettings()} className="mt-1.5 text-[10px] font-bold text-indigo-700 underline">
-                  Settings kholo
+
+          {/* ===== Quick Actions (side me scroll hota hai) ===== */}
+          <div className="space-y-2.5">
+            <span className="text-[15px] font-bold text-slate-800 px-1 block">Quick Actions</span>
+            <div className="flex gap-3 overflow-x-auto snap-x -mx-4 px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+              <button
+                onClick={() => setShowLeave(true)}
+                className="snap-start shrink-0 w-[165px] bg-emerald-50 border border-emerald-200 rounded-3xl p-3.5 text-left shadow-md shadow-emerald-500/10 active:scale-95 transition-transform"
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-emerald-400 to-emerald-600 flex items-center justify-center shadow">
+                    <Calendar className="w-5 h-5 text-white" />
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+                <div className="font-bold text-sm text-slate-900">Apply Leave</div>
+                <div className="text-[11px] text-slate-500">Request Time Off</div>
+              </button>
+
+              <button
+                onClick={() => setShowRegularization(true)}
+                className="snap-start shrink-0 w-[165px] bg-violet-50 border border-violet-200 rounded-3xl p-3.5 text-left shadow-md shadow-violet-500/10 active:scale-95 transition-transform"
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-violet-400 to-violet-600 flex items-center justify-center shadow">
+                    <AlertTriangle className="w-5 h-5 text-white" />
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-slate-400" />
+                </div>
+                <div className="font-bold text-sm text-slate-900">Regularize</div>
+                <div className="text-[11px] text-slate-500">Fix Missed Punch</div>
+              </button>
+
+              {employee.workType === 'FIELD_WORK' && (
+                <button
+                  onClick={() => setShowClientCheckIn(true)}
+                  className="snap-start shrink-0 w-[200px] bg-sky-50 border border-sky-200 rounded-3xl p-3.5 text-left shadow-md shadow-sky-500/10 active:scale-95 transition-transform"
+                >
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="w-10 h-10 rounded-full bg-gradient-to-br from-sky-400 to-blue-600 flex items-center justify-center shadow">
+                      <Briefcase className="w-5 h-5 text-white" />
+                    </div>
+                    <ChevronRight className="w-4 h-4 text-slate-400" />
+                  </div>
+                  <div className="font-bold text-sm text-slate-900">Client Site Check-In</div>
+                  <div className="text-[11px] text-slate-500">Location, selfie & visit details</div>
                 </button>
               )}
             </div>
           </div>
         </div>
-
-        {/* Status Dashboard and Punch Logic */}
-        <div className="bg-white border border-slate-200 shadow-sm rounded-2xl p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-500">Today's Status</span>
-            <span
-              className={`px-2.5 py-0.5 rounded-full font-bold text-[10px] tracking-wide ${
-                attendance.status === 'PRESENT' || attendance.status === 'ON_DUTY' || attendance.status === 'CHECKED_OUT'
-                  ? 'bg-emerald-500 text-white'
-                  : attendance.status === 'HALF_DAY'
-                  ? 'bg-orange-500 text-white'
-                  : 'bg-amber-500 text-white'
-              }`}
-            >
-              {attendance.status === 'ON_DUTY'
-                ? 'PRESENT (On-Duty)'
-                : attendance.status === 'HALF_DAY'
-                ? 'HALF DAY'
-                : attendance.status === 'CHECKED_OUT'
-                ? 'CHECKED OUT'
-                : attendance.status}
-            </span>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <div className="bg-blue-50 rounded-xl p-2.5 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-blue-500 shrink-0" />
-              <div>
-                <div className="text-[9px] text-slate-500">Check-In Time</div>
-                <div className="text-[11px] font-bold text-slate-900">{attendance.checkInTime || '--:--'}</div>
-              </div>
-            </div>
-            <div className="bg-amber-50 rounded-xl p-2.5 flex items-center gap-2">
-              <Coffee className="w-4 h-4 text-amber-500 shrink-0" />
-              <div>
-                <div className="text-[9px] text-slate-500">
-                  {attendance.status === 'ON_BREAK' ? 'Break Elapsed' : 'Working Time'}
-                </div>
-                <div className="text-[11px] font-bold text-slate-900">
-                  {attendance.status === 'ON_BREAK'
-                    ? `${Math.floor(breakTimerSeconds / 60)}m ${breakTimerSeconds % 60}s`
-                    : workedLabel()}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {(attendance.totalOutMinutes || 0) > 0 && (
-            <div className="w-full py-2 px-3 rounded-xl text-[11px] font-medium text-center bg-amber-50 border border-amber-200 text-amber-800">
-              Aaj office se bahar: {attendance.totalOutMinutes} min ({(attendance.outings || []).length} baar)
-            </div>
-          )}
-
-          {employee.workType === 'FIELD_WORK' && attendance.locationType && attendance.status !== 'SCHEDULED' && (
-            <div
-              className={`w-full py-2 px-3 rounded-xl text-[11px] font-semibold text-center border ${
-                attendance.locationType === 'OFFICE' ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-cyan-50 border-cyan-200 text-cyan-700'
-              }`}
-            >
-              {attendance.locationType === 'OFFICE' ? 'Abhi aap office me kaam kar rahe ho (PRESENT)' : 'Abhi aap field par ho (ON-DUTY)'}
-            </div>
-          )}
-
-          {attendance.status === 'ABSENT' && (
-            <div className="w-full py-2.5 px-3 border text-[11px] font-medium rounded-xl text-center bg-rose-50 border-rose-200 text-rose-700">
-              Aaj working hours me aap na office aaye, na field work kiya, isliye attendance ABSENT hai. Working hours ke baad aane par attendance nahi lagti. Galti ho to Regularize karo.
-            </div>
-          )}
-
-          {attendance.status === 'HALF_DAY' || attendance.status === 'CHECKED_OUT' ? (
-            <div
-              className={`w-full py-2.5 px-3 border text-[11px] font-medium rounded-xl text-center ${
-                attendance.status === 'HALF_DAY' ? 'bg-orange-50 border-orange-200 text-orange-700' : 'bg-emerald-50 border-emerald-200 text-emerald-700'
-              }`}
-            >
-              {attendance.status === 'HALF_DAY'
-                ? 'Aap shift ke beech me office se bahar chale gaye, isliye aaj ka attendance HALF DAY hai. Galti ho to Regularize karo.'
-                : `Aaj ka kaam poora. Check-out: ${attendance.checkOutTime || '--'}`}
-            </div>
-          ) : employee.workType === 'FIELD_WORK' ? (
-            attendance.status === 'SCHEDULED' || attendance.status === 'OUTSIDE_GEOFENCE' ? (
-              <div className="w-full py-2.5 px-3 bg-blue-50 border border-blue-100 text-blue-700 text-[11px] font-medium rounded-xl text-center">
-                Office me aate hi hazri <strong>apne aap</strong> lagegi. Client ke paas ho to neeche <strong>Client Site Check-In</strong> karo
-              </div>
-            ) : (
-              <button
-                onClick={handleToggleBreak}
-                className={`w-full py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 ${
-                  attendance.status === 'ON_BREAK'
-                    ? 'bg-emerald-500 text-white'
-                    : 'bg-gradient-to-r from-blue-500 to-emerald-500 text-white'
-                }`}
-              >
-                {attendance.status === 'ON_BREAK' ? 'Resume Work' : 'Take Break'}
-              </button>
-            )
-          ) : attendance.status === 'SCHEDULED' || attendance.status === 'OUTSIDE_GEOFENCE' ? (
-            <>
-              <button
-                onClick={handleCheckIn}
-                className="w-full py-3 bg-gradient-to-r from-blue-600 via-indigo-500 to-blue-600 text-white font-bold rounded-xl flex items-center justify-center gap-2 shadow-lg"
-              >
-                <MapPin className="w-4 h-4" />
-                Check-In (Office Geofence)
-              </button>
-              {checkInMsg && (
-                <div className="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 text-center">{checkInMsg}</div>
-              )}
-            </>
-          ) : (
-            <button
-              onClick={handleToggleBreak}
-              className={`w-full py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 ${
-                attendance.status === 'ON_BREAK'
-                  ? 'bg-emerald-500 text-white'
-                  : 'bg-gradient-to-r from-blue-500 to-emerald-500 text-white'
-              }`}
-            >
-              {attendance.status === 'ON_BREAK' ? 'Resume Work' : 'Take Break'}
-            </button>
-          )}
-        </div>
-
-        {/* Quick Actions List */}
-        <div className="space-y-2">
-          <span className="text-[11px] font-semibold text-slate-500">Quick Actions</span>
-
-          <button
-            onClick={() => setShowLeave(true)}
-            className="bg-emerald-50 p-3 rounded-xl border border-emerald-100 text-left flex items-center justify-between w-full"
-          >
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-emerald-500 flex items-center justify-center shrink-0">
-                <Calendar className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <div className="font-semibold text-[11px] text-slate-900">Apply Leave</div>
-                <div className="text-[9px] text-slate-500">Request Time Off</div>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-          </button>
-
-          <button
-            onClick={() => setShowRegularization(true)}
-            className="bg-violet-50 p-3 rounded-xl border border-violet-100 text-left flex items-center justify-between w-full"
-          >
-            <div className="flex items-center gap-2">
-              <div className="w-8 h-8 rounded-full bg-violet-500 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4 h-4 text-white" />
-              </div>
-              <div>
-                <div className="font-semibold text-[11px] text-slate-900">Regularize</div>
-                <div className="text-[9px] text-slate-500">Fix Missed Punch</div>
-              </div>
-            </div>
-            <ChevronRight className="w-4 h-4 text-slate-400" />
-          </button>
-
-          {employee.workType === 'FIELD_WORK' && (
-            <button
-              onClick={() => setShowClientCheckIn(true)}
-              className="bg-blue-50 p-3 rounded-xl border border-blue-100 text-left flex items-center justify-between w-full"
-            >
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-full bg-gradient-to-r from-blue-500 to-teal-500 flex items-center justify-center shrink-0">
-                  <Briefcase className="w-4 h-4 text-white" />
-                </div>
-                <div>
-                  <div className="font-semibold text-[11px] text-slate-900">Client Site Check-In</div>
-                  <div className="text-[9px] text-slate-500">Location, selfie & visit details</div>
-                </div>
-              </div>
-              <ChevronRight className="w-4 h-4 text-slate-400" />
-            </button>
-          )}
-        </div>
       </div>
 
-      {/* Fixed Bottom Layout App Bar */}
-      <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 shadow-[0_-2px_10px_rgba(0,0,0,0.04)] flex items-center justify-around py-2.5 text-[9px] text-slate-400">
-        <button className="flex flex-col items-center gap-0.5 text-blue-600">
-          <Clock className="w-4 h-4" />
+      {/* ===== Floating Bottom Bar ===== */}
+      <div
+        className="fixed left-3 right-3 z-50 bg-white/95 backdrop-blur border border-white rounded-[28px] shadow-[0_12px_40px_-8px_rgba(79,70,229,0.35)] flex items-center justify-around p-1.5 text-[11px] text-slate-500"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+      >
+        <button className="flex flex-col items-center gap-0.5 px-3.5 py-2 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 text-white font-semibold shadow-lg shadow-indigo-500/40">
+          <Clock className="w-5 h-5" />
           Attendance
         </button>
         {isFieldWork && (
-          <button onClick={() => setShowExpense(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
-            <Wallet className="w-4 h-4" />
+          <button onClick={() => setShowExpense(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-emerald-600">
+            <Wallet className="w-5 h-5" />
             Expense
           </button>
         )}
         {isFieldWork && (
-          <button onClick={() => setShowRecovery(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
-            <HandCoins className="w-4 h-4" />
+          <button onClick={() => setShowRecovery(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-orange-500">
+            <HandCoins className="w-5 h-5" />
             Recovery
           </button>
         )}
-        <button onClick={() => setShowLeave(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
-          <Calendar className="w-4 h-4" />
+        <button onClick={() => setShowLeave(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-sky-500">
+          <Calendar className="w-5 h-5" />
           Leaves
         </button>
-        <button onClick={() => setShowProfile(true)} className="flex flex-col items-center gap-0.5 hover:text-slate-700">
-          <UserIcon className="w-4 h-4" />
+        <button onClick={() => setShowProfile(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-violet-500">
+          <UserIcon className="w-5 h-5" />
           Profile
         </button>
       </div>

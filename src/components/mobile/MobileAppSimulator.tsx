@@ -233,6 +233,59 @@ export function MobileAppSimulator({
     onUpdateAttendance({ ...attendance, events: newEvents });
   };
 
+  // Keyboard khulte hi (kuch type karte time) bottom bar chhupa do, taaki popup chhota na ho
+  const [typing, setTyping] = useState(false);
+  useEffect(() => {
+    const isTextField = (el: EventTarget | null) => {
+      const t = el as HTMLInputElement | null;
+      if (!t || !t.tagName) return false;
+      if (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') return true;
+      return t.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit', 'file', 'range'].includes(t.type);
+    };
+    let focused = false;
+    let vvSmall = false;
+    const apply = () => {
+      const v = focused || vvSmall;
+      setTyping(v);
+      document.documentElement.dataset.typing = v ? '1' : '0';
+    };
+    const onIn = (e: FocusEvent) => {
+      if (isTextField(e.target)) {
+        focused = true;
+        apply();
+      }
+    };
+    const onOut = () => {
+      setTimeout(() => {
+        focused = isTextField(document.activeElement);
+        apply();
+      }, 120);
+    };
+    const vv = window.visualViewport;
+    const onVv = () => {
+      if (!vv) return;
+      vvSmall = vv.height < window.innerHeight * 0.75;
+      apply();
+    };
+    document.addEventListener('focusin', onIn);
+    document.addEventListener('focusout', onOut);
+    vv?.addEventListener('resize', onVv);
+    return () => {
+      document.removeEventListener('focusin', onIn);
+      document.removeEventListener('focusout', onOut);
+      vv?.removeEventListener('resize', onVv);
+      document.documentElement.dataset.typing = '0';
+    };
+  }, []);
+
+  const navTabs = ([
+    { id: 'attendance', label: 'Attendance', Icon: Clock, idle: 'text-slate-500', show: true },
+    { id: 'expense', label: 'Expense', Icon: Wallet, idle: 'text-emerald-600', show: isFieldWork },
+    { id: 'recovery', label: 'Recovery', Icon: HandCoins, idle: 'text-orange-500', show: isFieldWork },
+    { id: 'leaves', label: 'Leaves', Icon: Calendar, idle: 'text-sky-500', show: true },
+    { id: 'profile', label: 'Profile', Icon: UserIcon, idle: 'text-violet-500', show: true },
+  ] as const).filter((t) => t.show);
+
   // Bottom tab: jo screen khuli hai wahi tab blue dikhta hai. Tab badalne par pichhli screen band ho jati hai.
   const activeTab = showProfile ? 'profile' : showLeave ? 'leaves' : showExpense ? 'expense' : showRecovery ? 'recovery' : 'attendance';
   const goTab = (t: 'attendance' | 'expense' | 'recovery' | 'leaves' | 'profile') => {
@@ -514,34 +567,29 @@ export function MobileAppSimulator({
         </div>
       </div>
 
-      {/* ===== Floating Bottom Bar (modals ke upar bhi saaf dikhta hai) ===== */}
-      {!showRegularization && !showClientCheckIn && (
+      {/* ===== Floating Bottom Bar (modals ke upar bhi saaf; keyboard khulte hi chhup jata hai) ===== */}
+      {!showRegularization && !showClientCheckIn && !typing && (
         <div
-          className="fixed left-3 right-3 z-[65] bg-white backdrop-blur border border-white rounded-[28px] shadow-[0_12px_40px_-8px_rgba(79,70,229,0.4)] flex items-center justify-around p-1.5 text-[11px]"
-          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+          className="fixed left-2.5 right-2.5 z-[65] bg-white border border-white rounded-[26px] shadow-[0_12px_40px_-8px_rgba(79,70,229,0.4)] grid gap-1 p-1.5"
+          style={{
+            bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)',
+            gridTemplateColumns: `repeat(${navTabs.length}, minmax(0, 1fr))`,
+          }}
         >
-          {([
-            { id: 'attendance', label: 'Attendance', Icon: Clock, idle: 'text-slate-500', show: true },
-            { id: 'expense', label: 'Expense', Icon: Wallet, idle: 'text-emerald-600', show: isFieldWork },
-            { id: 'recovery', label: 'Recovery', Icon: HandCoins, idle: 'text-orange-500', show: isFieldWork },
-            { id: 'leaves', label: 'Leaves', Icon: Calendar, idle: 'text-sky-500', show: true },
-            { id: 'profile', label: 'Profile', Icon: UserIcon, idle: 'text-violet-500', show: true },
-          ] as const)
-            .filter((t) => t.show)
-            .map((t) => (
-              <button
-                key={t.id}
-                onClick={() => goTab(t.id)}
-                className={`flex flex-col items-center gap-0.5 px-3.5 py-2 rounded-2xl transition-all ${
-                  activeTab === t.id
-                    ? 'bg-gradient-to-br from-blue-600 to-violet-600 text-white font-semibold shadow-lg shadow-indigo-500/40'
-                    : `${t.idle} font-medium`
-                }`}
-              >
-                <t.Icon className="w-5 h-5" />
-                {t.label}
-              </button>
-            ))}
+          {navTabs.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => goTab(t.id)}
+              className={`min-w-0 flex flex-col items-center justify-center gap-0.5 px-0.5 py-2 rounded-2xl transition-all text-[10px] min-[380px]:text-[11px] leading-tight ${
+                activeTab === t.id
+                  ? 'bg-gradient-to-br from-blue-600 to-violet-600 text-white font-semibold shadow-lg shadow-indigo-500/40'
+                  : `${t.idle} font-medium`
+              }`}
+            >
+              <t.Icon className="w-5 h-5 shrink-0" />
+              <span className="w-full text-center truncate">{t.label}</span>
+            </button>
+          ))}
         </div>
       )}
 

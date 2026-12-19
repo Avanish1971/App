@@ -74,8 +74,8 @@ export function ExpenseModule({ onClose }: { onClose: () => void }) {
   const inputCls = 'w-full bg-white border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-amber-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm px-4 pt-20 pb-32 overflow-y-auto">
-      <div className="bg-white border border-white/80 rounded-[30px] w-full max-w-lg shadow-[0_25px_60px_-12px_rgba(79,70,229,0.45)] ring-1 ring-black/5 overflow-hidden flex flex-col max-h-[calc(100vh-13rem)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm kb-pad px-4 pt-20 pb-32 overflow-y-auto">
+      <div className="bg-white border border-white/80 rounded-[30px] w-full max-w-lg shadow-[0_25px_60px_-12px_rgba(79,70,229,0.45)] ring-1 ring-black/5 overflow-hidden flex flex-col kb-card max-h-[calc(100dvh-13rem)]">
         <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-md">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-white/25 text-white flex items-center justify-center"><Wallet className="w-4 h-4" /></div>

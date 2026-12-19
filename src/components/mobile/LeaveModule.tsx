@@ -68,8 +68,8 @@ export function LeaveModule({ leaves, leaveBalance, employeeId, employeeName, on
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm px-4 pt-20 pb-32 overflow-y-auto">
-      <div className="bg-white border border-white/80 rounded-[30px] w-full max-w-lg shadow-[0_25px_60px_-12px_rgba(79,70,229,0.45)] ring-1 ring-black/5 overflow-hidden flex flex-col max-h-[calc(100vh-13rem)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm kb-pad px-4 pt-20 pb-32 overflow-y-auto">
+      <div className="bg-white border border-white/80 rounded-[30px] w-full max-w-lg shadow-[0_25px_60px_-12px_rgba(79,70,229,0.45)] ring-1 ring-black/5 overflow-hidden flex flex-col kb-card max-h-[calc(100dvh-13rem)]">
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-br from-emerald-400 via-teal-500 to-sky-500 shadow-md">
           <div className="flex items-center gap-2.5">

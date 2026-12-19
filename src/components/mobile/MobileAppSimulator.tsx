@@ -616,9 +616,9 @@ export function MobileAppSimulator({
         />
       )}
       {isFieldWork && showExpense && <ExpenseModule onClose={() => setShowExpense(false)} />}
-      {isFieldWork && showRecovery && <RecoveryModule onClose={() => setShowRecovery(false)} />}
+      {isFieldWork && showRecovery && <RecoveryModule onClose={() => setShowRecovery(false)} employeeName={employee.fullName} employeeCode={employee.loginId} />}
       {showClientCheckIn && (
-        <ClientCheckInModal onSaved={onClientVisitSaved} onClose={() => setShowClientCheckIn(false)} />
+        <ClientCheckInModal onSaved={onClientVisitSaved} onClose={() => setShowClientCheckIn(false)} employeeName={employee.fullName} employeeCode={employee.loginId} />
       )}
     </div>
   );

@@ -19,11 +19,14 @@ import {
 } from 'lucide-react';
 import { AttendanceRecord } from '../../types';
 import { submitClientVisitApi } from '../../lib/api';
-import { compressImage } from '../../lib/image';
+import { stampPhoto, StampFix } from '../../lib/photoStamp';
+import { useCompany } from '../../lib/useCompany';
 
 interface ClientCheckInModalProps {
   onSaved?: (record: AttendanceRecord) => void;
   onClose: () => void;
+  employeeName?: string;
+  employeeCode?: string;
 }
 
 interface Photo {
@@ -46,12 +49,14 @@ function PhotoBox({
   facing,
   photo,
   onPick,
+  getStamp,
 }: {
   title: string;
   hint: string;
   facing: 'user' | 'environment';
   photo: Photo | null;
   onPick: (p: Photo) => void;
+  getStamp: () => Parameters<typeof stampPhoto>[1];
 }) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -72,7 +77,7 @@ function PhotoBox({
           setBusy(true);
           setErr(null);
           try {
-            onPick(await compressImage(f));
+            onPick(await stampPhoto(f, getStamp()));
           } catch (ex) {
             setErr(ex instanceof Error ? ex.message : 'Photo nahi ban paayi');
           } finally {
@@ -108,8 +113,9 @@ function PhotoBox({
 }
 
 // Field work wale employee ka client visit: live location + selfie + jagah ki photo + wajah + client info
-export function ClientCheckInModal({ onSaved, onClose }: ClientCheckInModalProps) {
+export function ClientCheckInModal({ onSaved, onClose, employeeName, employeeCode }: ClientCheckInModalProps) {
   useBackClose(onClose); // back dabane par ye popup band ho (app/portal nahi)
+  const { name: companyName } = useCompany();
   const [clientName, setClientName] = useState('');
   const [clientLocation, setClientLocation] = useState('');
   const [contactPerson, setContactPerson] = useState('');
@@ -121,6 +127,15 @@ export function ClientCheckInModal({ onSaved, onClose }: ClientCheckInModalProps
   const [submitting, setSubmitting] = useState(false);
   const [done, setDone] = useState<{ client: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  // Photo par chhapne ki jaankari (time, location, address, label)
+  const stampFor = (what: string) => () => ({
+    label: `Client Site ${what}${clientName.trim() ? ` - ${clientName.trim()}` : ''}`,
+    employeeName,
+    employeeCode,
+    companyName,
+    fallback: (gps.status === 'ok' ? { lat: gps.lat, lng: gps.lng, accuracy: gps.accuracy } : null) as StampFix | null,
+  });
 
   // Abhi ki live location lo (modal khulte hi)
   const locate = async () => {
@@ -320,11 +335,11 @@ export function ClientCheckInModal({ onSaved, onClose }: ClientCheckInModalProps
           <div className="grid grid-cols-2 gap-3">
             <div>
               <div className="text-slate-700 font-medium mb-1">आपकी Selfie *</div>
-              <PhotoBox title="Selfie lo" hint="Apna chehra dikhao" facing="user" photo={selfie} onPick={setSelfie} />
+              <PhotoBox title="Selfie lo" hint="Apna chehra dikhao" facing="user" photo={selfie} onPick={setSelfie} getStamp={stampFor('Selfie')} />
             </div>
             <div>
               <div className="text-slate-700 font-medium mb-1">जगह की Photo *</div>
-              <PhotoBox title="Photo lo" hint="Jahan gaye ho wahan ki" facing="environment" photo={sitePhoto} onPick={setSitePhoto} />
+              <PhotoBox title="Photo lo" hint="Jahan gaye ho wahan ki" facing="environment" photo={sitePhoto} onPick={setSitePhoto} getStamp={stampFor('Photo')} />
             </div>
           </div>
 

@@ -6,6 +6,7 @@ import { getMyRecoveriesApi, submitRecoveryApi } from '../../lib/api';
 import { formatINR } from '../../utils/payroll';
 import { ProtectedImage } from '../ProtectedImage';
 import { PhotoPicker, PickedPhoto } from './PhotoPicker';
+import { useCompany } from '../../lib/useCompany';
 
 const todayStr = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
 const fmtDate = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
@@ -17,8 +18,9 @@ const STATUS = {
 } as const;
 
 // Field work wale employee ki recovery: kitne 500 / 200 / 100 ke note mile (ya cheque), receipt ki photo. Admin approve kare to record hoti hai.
-export function RecoveryModule({ onClose }: { onClose: () => void }) {
+export function RecoveryModule({ onClose, employeeName, employeeCode }: { onClose: () => void; employeeName?: string; employeeCode?: string }) {
   useBackClose(onClose);
+  const { name: companyName } = useCompany();
   const [tab, setTab] = useState<'list' | 'new'>('list');
   const [items, setItems] = useState<Recovery[] | null>(null);
   const [loadError, setLoadError] = useState('');
@@ -211,7 +213,7 @@ export function RecoveryModule({ onClose }: { onClose: () => void }) {
                     <label className="block font-semibold text-slate-700 mb-1">Bank ka naam (optional)</label>
                     <input value={chequeBank} onChange={(e) => setChequeBank(e.target.value)} className={inputCls} maxLength={80} />
                   </div>
-                  <PhotoPicker title="Cheque ki photo" hint="Cheque ka saaf photo lo (aage ki taraf)" photo={chequePhoto} onPick={setChequePhoto} />
+                  <PhotoPicker title="Cheque ki photo" hint="Cheque ka saaf photo lo (aage ki taraf)" photo={chequePhoto} onPick={setChequePhoto} stamp={{ label: `Recovery Cheque${partyName.trim() ? ` - ${partyName.trim()}` : ''}`, employeeName, employeeCode, companyName }} />
                 </div>
               )}
 
@@ -220,7 +222,7 @@ export function RecoveryModule({ onClose }: { onClose: () => void }) {
                 <span className="text-lg font-extrabold text-teal-700">{formatINR(total)}</span>
               </div>
 
-              <PhotoPicker title="Recovery ki receipt ki photo" hint="Jo receipt client ko di ya liya uski photo" photo={receipt} onPick={setReceipt} />
+              <PhotoPicker title="Recovery ki receipt ki photo" hint="Jo receipt client ko di ya liya uski photo" photo={receipt} onPick={setReceipt} stamp={{ label: `Recovery Receipt${partyName.trim() ? ` - ${partyName.trim()}` : ''}`, employeeName, employeeCode, companyName }} />
 
               <div className="grid grid-cols-2 gap-2">
                 <div>

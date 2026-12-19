@@ -74,9 +74,9 @@ export function ExpenseModule({ onClose }: { onClose: () => void }) {
   const inputCls = 'w-full bg-white border border-amber-200 rounded-xl px-3 py-2.5 text-sm text-slate-900 focus:outline-none focus:border-amber-500';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-white border border-slate-200 rounded-3xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
-        <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-r from-amber-500 to-orange-500">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 backdrop-blur-sm px-4 pt-20 pb-32 overflow-y-auto">
+      <div className="bg-white border border-white/80 rounded-[30px] w-full max-w-lg shadow-[0_25px_60px_-12px_rgba(79,70,229,0.45)] ring-1 ring-black/5 overflow-hidden flex flex-col max-h-[calc(100vh-13rem)]">
+        <div className="flex items-center justify-between px-5 py-4 bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 shadow-md">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-full bg-white/25 text-white flex items-center justify-center"><Wallet className="w-4 h-4" /></div>
             <div>
@@ -89,7 +89,7 @@ export function ExpenseModule({ onClose }: { onClose: () => void }) {
 
         <div className="flex gap-1 border-b border-amber-100 bg-amber-50 p-1.5 text-xs">
           {([['list', 'Mera Kharcha'], ['new', 'Naya Kharcha']] as const).map(([id, label]) => (
-            <button key={id} onClick={() => { setTab(id); setDone(''); }} className={`flex-1 py-2 font-medium rounded-lg transition-colors ${tab === id ? 'bg-white text-amber-700 font-semibold shadow-sm' : 'text-amber-700/70'}`}>
+            <button key={id} onClick={() => { setTab(id); setDone(''); }} className={`flex-1 py-2 font-medium rounded-lg transition-colors ${tab === id ? 'bg-white text-amber-700 font-semibold shadow-md ring-1 ring-black/5' : 'text-amber-700/70'}`}>
               {label}
             </button>
           ))}
@@ -108,7 +108,7 @@ export function ExpenseModule({ onClose }: { onClose: () => void }) {
                   <span className="text-slate-500">{summary.count} entry</span>
                 </div>
               </div>
-              <button onClick={() => { setTab('new'); setDone(''); }} className="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl flex items-center justify-center gap-1.5">
+              <button onClick={() => { setTab('new'); setDone(''); }} className="w-full py-2.5 bg-gradient-to-r from-amber-400 to-orange-500 text-white font-bold rounded-xl shadow-lg shadow-orange-500/40 active:scale-[0.98] transition-transform flex items-center justify-center gap-1.5">
                 <Plus className="w-4 h-4" /> Naya kharcha jodo
               </button>
               {loadError && <div className="flex items-start gap-2 text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{loadError}</span></div>}
@@ -172,7 +172,7 @@ export function ExpenseModule({ onClose }: { onClose: () => void }) {
               />
               {error && <div className="flex items-start gap-2 text-rose-700 bg-rose-50 border border-rose-200 rounded-xl p-3"><AlertCircle className="w-4 h-4 shrink-0 mt-0.5" /> <span>{error}</span></div>}
               {missing.length > 0 && <div className="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl p-2.5">Submit karne se pehle bharo: <b>{missing.join(', ')}</b></div>}
-              <button onClick={submit} disabled={!canSubmit} className="w-full py-3 bg-amber-500 hover:bg-amber-600 disabled:bg-slate-200 disabled:text-slate-400 text-white font-bold rounded-xl flex items-center justify-center gap-1.5">
+              <button onClick={submit} disabled={!canSubmit} className="w-full py-3 bg-gradient-to-r from-amber-400 to-orange-500 disabled:bg-none disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none text-white font-bold rounded-xl shadow-lg shadow-orange-500/40 active:scale-[0.98] transition-transform flex items-center justify-center gap-1.5">
                 {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
                 {saving ? 'Bhej raha hai…' : 'Kharcha Submit Karo'}
               </button>

@@ -233,6 +233,14 @@ export function MobileAppSimulator({
     onUpdateAttendance({ ...attendance, events: newEvents });
   };
 
+  // Bottom tab: jo screen khuli hai wahi tab blue dikhta hai. Tab badalne par pichhli screen band ho jati hai.
+  const activeTab = showProfile ? 'profile' : showLeave ? 'leaves' : showExpense ? 'expense' : showRecovery ? 'recovery' : 'attendance';
+  const goTab = (t: 'attendance' | 'expense' | 'recovery' | 'leaves' | 'profile') => {
+    setShowProfile(t === 'profile');
+    setShowLeave(t === 'leaves');
+    setShowExpense(t === 'expense');
+    setShowRecovery(t === 'recovery');
+  };
   const workTypeLabel = employee.workType === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)';
   const geoOk = hasFix && geoResult.verdict === 'VERIFIED';
   const statusPillCls =
@@ -506,36 +514,36 @@ export function MobileAppSimulator({
         </div>
       </div>
 
-      {/* ===== Floating Bottom Bar ===== */}
-      <div
-        className="fixed left-3 right-3 z-50 bg-white/95 backdrop-blur border border-white rounded-[28px] shadow-[0_12px_40px_-8px_rgba(79,70,229,0.35)] flex items-center justify-around p-1.5 text-[11px] text-slate-500"
-        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
-      >
-        <button className="flex flex-col items-center gap-0.5 px-3.5 py-2 rounded-2xl bg-gradient-to-br from-blue-600 to-violet-600 text-white font-semibold shadow-lg shadow-indigo-500/40">
-          <Clock className="w-5 h-5" />
-          Attendance
-        </button>
-        {isFieldWork && (
-          <button onClick={() => setShowExpense(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-emerald-600">
-            <Wallet className="w-5 h-5" />
-            Expense
-          </button>
-        )}
-        {isFieldWork && (
-          <button onClick={() => setShowRecovery(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-orange-500">
-            <HandCoins className="w-5 h-5" />
-            Recovery
-          </button>
-        )}
-        <button onClick={() => setShowLeave(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-sky-500">
-          <Calendar className="w-5 h-5" />
-          Leaves
-        </button>
-        <button onClick={() => setShowProfile(true)} className="flex flex-col items-center gap-0.5 px-2.5 py-2 text-violet-500">
-          <UserIcon className="w-5 h-5" />
-          Profile
-        </button>
-      </div>
+      {/* ===== Floating Bottom Bar (modals ke upar bhi saaf dikhta hai) ===== */}
+      {!showRegularization && !showClientCheckIn && (
+        <div
+          className="fixed left-3 right-3 z-[65] bg-white backdrop-blur border border-white rounded-[28px] shadow-[0_12px_40px_-8px_rgba(79,70,229,0.4)] flex items-center justify-around p-1.5 text-[11px]"
+          style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+        >
+          {([
+            { id: 'attendance', label: 'Attendance', Icon: Clock, idle: 'text-slate-500', show: true },
+            { id: 'expense', label: 'Expense', Icon: Wallet, idle: 'text-emerald-600', show: isFieldWork },
+            { id: 'recovery', label: 'Recovery', Icon: HandCoins, idle: 'text-orange-500', show: isFieldWork },
+            { id: 'leaves', label: 'Leaves', Icon: Calendar, idle: 'text-sky-500', show: true },
+            { id: 'profile', label: 'Profile', Icon: UserIcon, idle: 'text-violet-500', show: true },
+          ] as const)
+            .filter((t) => t.show)
+            .map((t) => (
+              <button
+                key={t.id}
+                onClick={() => goTab(t.id)}
+                className={`flex flex-col items-center gap-0.5 px-3.5 py-2 rounded-2xl transition-all ${
+                  activeTab === t.id
+                    ? 'bg-gradient-to-br from-blue-600 to-violet-600 text-white font-semibold shadow-lg shadow-indigo-500/40'
+                    : `${t.idle} font-medium`
+                }`}
+              >
+                <t.Icon className="w-5 h-5" />
+                {t.label}
+              </button>
+            ))}
+        </div>
+      )}
 
       {/* Modals Containers */}
       {showProfile && <ProfileModule employee={employee} office={office} onClose={() => setShowProfile(false)} />}

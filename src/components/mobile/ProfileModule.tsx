@@ -27,11 +27,13 @@ const extFor = (mime: string) => (mime === 'application/pdf' ? 'pdf' : mime === 
 
 function Row({ icon: Icon, label, value }: { icon: typeof User; label: string; value?: string | null }) {
   return (
-    <div className="flex items-start gap-3 py-2.5 border-b border-slate-100 last:border-0">
-      <Icon className="w-4 h-4 text-slate-400 mt-0.5 shrink-0" />
+    <div className="flex items-start gap-3 py-3 border-b border-slate-100 last:border-0">
+      <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-50 to-sky-100 border border-indigo-100 flex items-center justify-center shrink-0 shadow-sm">
+        <Icon className="w-4 h-4 text-indigo-500" />
+      </div>
       <div className="min-w-0">
         <div className="text-[10px] uppercase font-bold text-slate-400 tracking-wide">{label}</div>
-        <div className="text-xs font-semibold text-slate-900 break-words">{value || '—'}</div>
+        <div className="text-sm font-semibold text-slate-900 break-words">{value || '—'}</div>
       </div>
     </div>
   );
@@ -95,35 +97,48 @@ export function ProfileModule({ employee, office, onClose }: ProfileModuleProps)
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-50 flex flex-col">
-      {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-white border-b border-slate-200">
-        <div className="font-extrabold text-slate-900 text-sm">Profile</div>
-        <button onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close">
-          <X className="w-5 h-5" />
-        </button>
-      </div>
+    <div className="fixed inset-0 z-50 bg-[#f3f5fb] flex flex-col">
+      {/* Header + profile (gradient, taaki bell saaf dikhe) */}
+      <div
+        className="relative text-white rounded-b-[32px] shadow-lg shadow-indigo-900/20 overflow-hidden"
+        style={{
+          paddingTop: 'env(safe-area-inset-top, 0px)',
+          background: 'linear-gradient(165deg, #3f6cf0 0%, #7b3fe4 55%, #19b8a6 130%)',
+        }}
+      >
+        <div className="absolute -top-8 -left-8 w-40 h-40 rounded-full bg-white/10 blur-2xl" />
+        <div className="absolute bottom-0 -right-8 w-44 h-44 rounded-full bg-teal-300/20 blur-3xl" />
+        <div className="relative flex items-center justify-between px-4 h-14 pr-16">
+          <div className="font-extrabold text-lg">Profile</div>
+          <button onClick={onClose} className="w-9 h-9 rounded-full bg-white/15 border border-white/25 flex items-center justify-center active:scale-95" aria-label="Close">
+            <X className="w-5 h-5" />
+          </button>
+        </div>
 
-      {/* Profile top */}
-      <div className="px-4 pt-4 pb-3 bg-gradient-to-b from-blue-50 to-slate-50 flex items-center gap-3">
-        <Avatar src={employee.avatar} name={employee.fullName} className="w-14 h-14 rounded-full border-2 border-blue-400 object-cover" />
-        <div className="min-w-0">
-          <div className="font-extrabold text-slate-900 text-base truncate">{employee.fullName}</div>
-          <div className="text-[11px] text-slate-500 truncate">
-            {employee.designation} · <span className="font-mono">{employee.empId}</span>
-          </div>
-          {companyName && (
-            <div className="flex items-center gap-1.5 mt-1 text-[10px] text-slate-500">
-              {logoUrl && <img src={logoUrl} alt="" className="w-4 h-4 rounded object-contain" />}
-              <span className="truncate">{companyName}</span>
+        <div className="relative px-4 pt-1 pb-6 flex items-center gap-4">
+          <div className="p-[4px] rounded-full shadow-xl shadow-indigo-900/40 shrink-0" style={{ background: 'conic-gradient(from 200deg, #34d399, #38bdf8, #a78bfa, #fb923c, #34d399)' }}>
+            <div className="p-[3px] rounded-full bg-white">
+              <Avatar src={employee.avatar} name={employee.fullName} className="w-20 h-20 rounded-full object-cover" />
             </div>
-          )}
+          </div>
+          <div className="min-w-0">
+            <div className="font-extrabold text-xl truncate">{employee.fullName}</div>
+            <div className="text-xs text-white/80 truncate">
+              {employee.designation} · <span className="font-mono">{employee.empId}</span>
+            </div>
+            {companyName && (
+              <div className="flex items-center gap-1.5 mt-1.5 text-[11px] text-white/90">
+                {logoUrl && <img src={logoUrl} alt="" className="w-4 h-4 rounded bg-white object-contain" />}
+                <span className="truncate">{companyName}</span>
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="px-4">
-        <div className="grid grid-cols-2 gap-1 bg-slate-200/70 p-1 rounded-xl">
+      <div className="px-4 pt-4">
+        <div className="grid grid-cols-2 gap-1 bg-white border border-slate-200 p-1 rounded-2xl shadow-md shadow-indigo-500/10">
           {(
             [
               { id: 'info', label: 'Information', icon: User },
@@ -133,8 +148,8 @@ export function ProfileModule({ employee, office, onClose }: ProfileModuleProps)
             <button
               key={t.id}
               onClick={() => setTab(t.id)}
-              className={`flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-bold transition-colors ${
-                tab === t.id ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-500'
+              className={`flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-xs font-bold transition-all ${
+                tab === t.id ? 'bg-gradient-to-br from-blue-600 to-violet-600 text-white shadow-lg shadow-indigo-500/40' : 'text-slate-500'
               }`}
             >
               <t.icon className="w-3.5 h-3.5" /> {t.label}
@@ -143,9 +158,9 @@ export function ProfileModule({ employee, office, onClose }: ProfileModuleProps)
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto px-4 py-4 pb-10">
+      <div className="flex-1 overflow-y-auto px-4 py-4 pb-32">
         {tab === 'info' && (
-          <div className="bg-white border border-slate-200 rounded-2xl px-4 py-1">
+          <div className="bg-white border border-white rounded-[26px] px-4 py-1 shadow-[0_10px_30px_-8px_rgba(79,70,229,0.25)]">
             <Row icon={BadgeCheck} label="Employee ID" value={employee.empId} />
             <Row icon={Briefcase} label="Post / Designation" value={employee.designation} />
             <Row icon={Building} label="Department" value={employee.department} />
@@ -174,7 +189,7 @@ export function ProfileModule({ employee, office, onClose }: ProfileModuleProps)
               </div>
             ) : (
               slips.map((s) => (
-                <div key={s.id} className="bg-white border border-slate-200 rounded-2xl p-3.5 flex items-center gap-3">
+                <div key={s.id} className="bg-white border border-white rounded-2xl p-3.5 flex items-center gap-3 shadow-[0_8px_24px_-8px_rgba(79,70,229,0.25)]">
                   <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                     <FileText className="w-5 h-5" />
                   </div>
@@ -187,7 +202,7 @@ export function ProfileModule({ employee, office, onClose }: ProfileModuleProps)
                   <button
                     onClick={() => download(s)}
                     disabled={busyId === s.id}
-                    className="px-3 py-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-xl text-[11px] font-bold flex items-center gap-1.5 disabled:opacity-60"
+                    className="px-3 py-2 bg-gradient-to-r from-blue-600 to-violet-600 text-white shadow-lg shadow-indigo-500/30 rounded-xl text-[11px] font-bold flex items-center gap-1.5 disabled:opacity-60"
                   >
                     {busyId === s.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
                     Download

@@ -29,6 +29,7 @@ interface AttendanceRosterProps {
   attendanceRecords: AttendanceRecord[];
   offices: Office[];
   shifts: Shift[];
+  holiday?: { isHoliday: boolean; name?: string } | null;
   onViewEmployeeAudit: (employee: Employee, record?: AttendanceRecord) => void;
   onToggleEmployeeStatus: (employeeId: string, newStatus: 'ACTIVE' | 'INACTIVE', reason?: string) => void;
   onDeleteEmployee: (employeeId: string, confirmEmpId: string) => Promise<void>;
@@ -64,10 +65,14 @@ export function AttendanceRoster({
   attendanceRecords,
   offices,
   shifts,
+  holiday,
   onViewEmployeeAudit,
   onToggleEmployeeStatus,
   onDeleteEmployee,
 }: AttendanceRosterProps) {
+  const isHoliday = Boolean(holiday?.isHoliday);
+  // Holiday par jis ka check-in nahi: na Present na Absent, seedha HOLIDAY
+  const statusOf = (record?: AttendanceRecord) => (isHoliday && !record?.checkInTime ? 'HOLIDAY' : record?.status || 'SCHEDULED');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedDept, setSelectedDept] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('ALL');
@@ -85,7 +90,7 @@ export function AttendanceRoster({
     ...DEPARTMENTS,
     ...Array.from(new Set(employees.map((e) => e.department).filter((d) => d && !DEPARTMENTS.includes(d)))),
   ];
-  const statuses = ['ALL', 'PRESENT', 'HALF_DAY', 'CHECKED_OUT', 'ON_BREAK', 'ON_DUTY', 'ON_LEAVE', 'ABSENT'];
+  const statuses = ['ALL', ...(isHoliday ? ['HOLIDAY'] : []), 'PRESENT', 'HALF_DAY', 'CHECKED_OUT', 'ON_BREAK', 'ON_DUTY', 'ON_LEAVE', 'ABSENT'];
 
   const filtered = employees.filter((emp) => {
     const matchesSearch =
@@ -99,7 +104,7 @@ export function AttendanceRoster({
       selectedWorkType === 'ALL' || (emp.workType || 'IN_OFFICE') === selectedWorkType;
 
     const record = attendanceRecords.find((a) => a.employeeId === emp.id);
-    const status = record?.status || 'SCHEDULED';
+    const status = statusOf(record);
     const matchesStatus = selectedStatus === 'ALL' || status === selectedStatus;
 
     const matchesAccountStatus =
@@ -131,7 +136,7 @@ export function AttendanceRoster({
         (emp.workType || 'IN_OFFICE') === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)',
         office?.name || emp.branch,
         shift ? `${shift.name} (${shift.startTime} - ${shift.endTime})` : '',
-        record?.status || 'SCHEDULED',
+        statusOf(record),
         record?.isLate ? 'Yes' : 'No',
         record?.checkInTime || '',
         record?.checkOutTime || '',
@@ -177,6 +182,16 @@ export function AttendanceRoster({
           </button>
         </div>
       </div>
+
+      {isHoliday && (
+        <div className="flex items-center gap-3 rounded-2xl border border-pink-200 bg-gradient-to-r from-pink-50 via-rose-50 to-amber-50 px-4 py-3">
+          <span className="text-2xl">🎉</span>
+          <div className="text-sm">
+            <div className="font-extrabold text-rose-700">Aaj Holiday hai{holiday?.name ? `: ${holiday.name}` : ''}</div>
+            <div className="text-xs text-slate-600">Aaj kisi ko Present ya Absent nahi lagega. Sab ka status HOLIDAY dikhega.</div>
+          </div>
+        </div>
+      )}
 
       {/* Filters Bar: Search, Work Type, Dept, Status */}
       <div className="flex flex-wrap items-center gap-3">
@@ -278,7 +293,7 @@ export function AttendanceRoster({
               filtered.map((emp) => {
                 const record = attendanceRecords.find((a) => a.employeeId === emp.id);
                 const office = offices.find((o) => o.id === emp.officeId);
-                const status = record?.status || 'SCHEDULED';
+                const status = statusOf(record);
                 const isLate = record?.isLate;
                 const isFieldWork = (emp.workType || 'IN_OFFICE') === 'FIELD_WORK';
                 const hasClientVisit = record?.clientVisit;
@@ -329,11 +344,13 @@ export function AttendanceRoster({
                                 ? 'bg-amber-400'
                                 : status === 'ON_LEAVE'
                                 ? 'bg-purple-400'
+                                : status === 'HOLIDAY'
+                                ? 'bg-pink-400'
                                 : 'bg-rose-400'
                             }`}
                           />
                           <span className="font-semibold text-slate-900">
-                            {status === 'ON_DUTY' ? 'PRESENT (On-Duty)' : status === 'HALF_DAY' ? 'HALF DAY' : status === 'CHECKED_OUT' ? 'CHECKED OUT (din poora)' : status}
+                            {status === 'HOLIDAY' ? '🎉 HOLIDAY' : status === 'ON_DUTY' ? 'PRESENT (On-Duty)' : status === 'HALF_DAY' ? 'HALF DAY' : status === 'CHECKED_OUT' ? 'CHECKED OUT (din poora)' : status}
                           </span>
                           {isLate && (
                             <span className="text-[9px] font-mono font-bold text-amber-600 bg-amber-50 px-1 py-0.2 rounded border border-amber-200">
@@ -413,7 +430,7 @@ export function AttendanceRoster({
                           <AlertTriangle className="w-3.5 h-3.5" />
                           <span>Review Req.</span>
                         </span>
-                      ) : !record?.checkInTime && status === 'SCHEDULED' ? (
+                      ) : !record?.checkInTime && (status === 'SCHEDULED' || status === 'HOLIDAY') ? (
                         <span className="text-slate-400 text-[11px]">—</span>
                       ) : (
                         <span className="flex items-center gap-1 text-emerald-600 text-[11px] font-medium">

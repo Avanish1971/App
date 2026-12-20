@@ -9,12 +9,14 @@ interface KpiCardsProps {
   leaves: LeaveRequest[];
   citiesCount: number;
   pendingApprovals: number;
+  holiday?: { isHoliday: boolean; name?: string } | null;
 }
 
 const CAME = ['PRESENT', 'ON_DUTY', 'HALF_DAY', 'CHECKED_OUT', 'ON_BREAK'];
 
 // Dashboard ke upar ke KPI: kitne employee, kitne aaye, office me, field par, nahi aaye, bahar gaye...
-export function KpiCards({ employees, attendanceRecords, leaves, citiesCount, pendingApprovals }: KpiCardsProps) {
+export function KpiCards({ employees, attendanceRecords, leaves, citiesCount, pendingApprovals, holiday }: KpiCardsProps) {
+  const isHoliday = Boolean(holiday?.isHoliday);
   const k = useMemo(() => {
     const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
     const active = employees.filter((e) => e.status === 'ACTIVE');
@@ -33,7 +35,7 @@ export function KpiCards({ employees, attendanceRecords, leaves, citiesCount, pe
       }
       const came = Boolean(r && (r.checkInTime || CAME.includes(r.status)));
       if (came) c.came += 1;
-      else c.notArrived += 1; // aaya nahi (ABSENT bhi isi me)
+      else if (!isHoliday) c.notArrived += 1; // aaya nahi (ABSENT bhi isi me). Holiday par koi "aaya nahi" nahi
       if (!r) continue;
 
       const isOut = Boolean(openOuting(r) || r.outsideSince);
@@ -45,7 +47,7 @@ export function KpiCards({ employees, attendanceRecords, leaves, citiesCount, pe
       if (!isField && r.status === 'PRESENT' && isOut) c.out += 1;
     }
     return c;
-  }, [employees, attendanceRecords, leaves]);
+  }, [employees, attendanceRecords, leaves, isHoliday]);
 
   const pct = k.total > 0 ? Math.round((k.came / k.total) * 100) : 0;
 
@@ -54,7 +56,7 @@ export function KpiCards({ employees, attendanceRecords, leaves, citiesCount, pe
     { label: 'Total Staff', value: k.total, sub: `${citiesCount} ${citiesCount === 1 ? 'City' : 'Cities'}`, Icon: Users, tone: 'text-slate-900', icon: 'text-indigo-600', border: 'border-slate-200' },
     { label: 'Present Today', value: k.came, sub: `${pct}% · office me ${k.wfo + k.out}, field par ${k.field}`, Icon: CheckCircle2, tone: 'text-emerald-600', icon: 'text-emerald-600', border: 'border-emerald-200' },
     { label: 'Field Par', value: k.field, sub: 'abhi client / field duty par', Icon: Briefcase, tone: 'text-cyan-600', icon: 'text-cyan-600', border: 'border-cyan-200' },
-    { label: 'Aaye Nahi', value: k.notArrived, sub: 'check-in nahi / absent', Icon: UserX, tone: 'text-slate-700', icon: 'text-slate-500', border: 'border-slate-200' },
+    { label: 'Aaye Nahi', value: k.notArrived, sub: isHoliday ? `Holiday: ${holiday?.name || ''}` : 'check-in nahi / absent', Icon: UserX, tone: 'text-slate-700', icon: 'text-slate-500', border: 'border-slate-200' },
     { label: 'Approvals', value: pendingApprovals, sub: 'action required', Icon: FileCheck, tone: 'text-indigo-600', icon: 'text-indigo-600', border: 'border-indigo-200' },
   ];
 

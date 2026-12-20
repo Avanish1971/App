@@ -7,6 +7,7 @@ const connectDB = require('./db');
 const employeesRouter = require('./routes/employees');
 const officesRouter = require('./routes/offices');
 const shiftsRouter = require('./routes/shifts');
+const holidaysRouter = require('./routes/holidays');
 const attendanceRouter = require('./routes/attendance');
 const leavesRouter = require('./routes/leaves');
 const regularizationsRouter = require('./routes/regularizations');
@@ -72,6 +73,7 @@ app.use('/api/salary-slips', can('salaryslip'), tenantScope, salarySlipsAllRoute
 app.use('/api/employees', canView('*')('employees'), tenantScope, employeesRouter);
 app.use('/api/offices', canView('*')('locations'), tenantScope, officesRouter);
 app.use('/api/shifts', canView('*')('policy'), tenantScope, shiftsRouter);
+app.use('/api/holidays', canView('*')('policy'), tenantScope, holidaysRouter);
 app.use('/api/attendance', attendanceGuard, tenantScope, attendanceRouter);
 app.use('/api/leaves', requestsGuard, tenantScope, leavesRouter);
 app.use('/api/regularizations', requestsGuard, tenantScope, regularizationsRouter);

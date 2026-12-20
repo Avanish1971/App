@@ -55,6 +55,9 @@ interface MobileAppSimulatorProps {
   // Phone ki live GPS location (None ho to abhi location nahi mili)
   livePosition?: { latitude: number; longitude: number; accuracy: number } | null;
   locationStatus?: 'idle' | 'requesting' | 'granted' | 'denied' | 'gpsoff' | 'unavailable';
+  // Aaj holiday / weekly off hai? (holiday par na present lagta hai na absent)
+  holiday?: { isHoliday: boolean; type?: 'HOLIDAY' | 'WEEKLY_OFF'; name?: string; date?: string } | null;
+  upcomingHolidays?: { id: string; date: string; name: string }[];
 }
 
 export function MobileAppSimulator({
@@ -70,6 +73,8 @@ export function MobileAppSimulator({
   onClientVisitSaved,
   livePosition,
   locationStatus,
+  holiday,
+  upcomingHolidays = [],
   onLogout,
 }: MobileAppSimulatorProps) {
   // Ab location asli GPS se aati hai. GPS nahi mila to hasFix = false.
@@ -294,6 +299,10 @@ export function MobileAppSimulator({
     setShowExpense(t === 'expense');
     setShowRecovery(t === 'recovery');
   };
+  // Holiday: jab tak admin ne manually present na lagayi ho, poori screen par Holiday dikhta hai
+  const isHoliday = Boolean(holiday?.isHoliday) && !attendance.checkInTime;
+  const fmtHolidayDate = (d: string) =>
+    new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', weekday: 'short' });
   const workTypeLabel = employee.workType === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)';
   const geoOk = hasFix && geoResult.verdict === 'VERIFIED';
   const statusPillCls =
@@ -368,10 +377,47 @@ export function MobileAppSimulator({
             >
               {workTypeLabel}
             </span>
+            {isHoliday && (
+              <span className="mt-2 px-4 py-1 rounded-full text-[11px] font-extrabold text-white bg-gradient-to-r from-pink-500 to-amber-400 shadow-lg shadow-pink-900/30">
+                🎉 HOLIDAY
+              </span>
+            )}
           </div>
         </div>
 
         <div className="px-4 -mt-9 space-y-4 relative">
+          {isHoliday ? (
+            <div className={`${cardCls} overflow-hidden`}>
+              <div className="relative text-center text-white px-5 py-6 bg-gradient-to-br from-pink-500 via-rose-500 to-amber-400">
+                <div className="absolute -top-6 -right-6 w-28 h-28 rounded-full bg-white/20 blur-2xl" />
+                <div className="absolute -bottom-8 -left-6 w-28 h-28 rounded-full bg-yellow-200/30 blur-2xl" />
+                <div className="relative">
+                  <div className="text-4xl drop-shadow">🎉</div>
+                  <div className="mt-1 text-xl font-extrabold tracking-tight">Aaj Holiday hai</div>
+                  <div className="mt-2 inline-block px-3.5 py-1 rounded-full bg-white/25 border border-white/40 text-[13px] font-bold backdrop-blur">
+                    {holiday?.name || 'Holiday'}
+                  </div>
+                </div>
+              </div>
+              <div className="px-4 py-3.5 text-[13px] text-slate-600 leading-relaxed text-center">
+                Aaj attendance nahi lagegi: na <strong className="text-emerald-600">Present</strong>, na <strong className="text-rose-600">Absent</strong>. Aaram karo!
+              </div>
+              {upcomingHolidays.length > 0 && (
+                <div className="px-4 pb-4 pt-1 border-t border-slate-100">
+                  <div className="text-[11px] font-bold uppercase tracking-wide text-slate-400 mt-3 mb-2">Aane wali holidays</div>
+                  <div className="space-y-1.5">
+                    {upcomingHolidays.slice(0, 3).map((h) => (
+                      <div key={h.id} className="flex items-center justify-between gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 text-[13px]">
+                        <span className="font-semibold text-slate-800 truncate">{h.name}</span>
+                        <span className="font-mono text-xs text-amber-700 shrink-0">{fmtHolidayDate(h.date)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+          <>
           {/* ===== Office + Geofence ===== */}
           <div className={`${cardCls} p-4 space-y-3`}>
             <div className="flex items-center justify-between gap-2">
@@ -515,6 +561,9 @@ export function MobileAppSimulator({
             )}
           </div>
 
+          </>
+          )}
+
           {/* ===== Quick Actions (side me scroll hota hai) ===== */}
           <div className="space-y-2.5">
             <span className="text-[15px] font-bold text-slate-800 px-1 block">Quick Actions</span>
@@ -547,7 +596,7 @@ export function MobileAppSimulator({
                 <div className="text-[11px] text-slate-500">Fix Missed Punch</div>
               </button>
 
-              {employee.workType === 'FIELD_WORK' && (
+              {employee.workType === 'FIELD_WORK' && !isHoliday && (
                 <button
                   onClick={() => setShowClientCheckIn(true)}
                   className="snap-start shrink-0 w-[200px] bg-sky-50 border border-sky-200 rounded-3xl p-3.5 text-left shadow-md shadow-sky-500/10 active:scale-95 transition-transform"

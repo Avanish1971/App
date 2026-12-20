@@ -189,6 +189,13 @@ async function processPingInner(employeeId, ping) {
     saveLocation(lat, lng, accuracy);
   }
 
+  // Holiday / weekly off (Sunday): na present lagta hai na absent. Sirf location (radar) save hoti hai.
+  const holiday = await holidayInfo(todayIST());
+  if (holiday.isHoliday) {
+    const existing = await AttendanceRecord.findOne({ employeeId, date: todayIST() });
+    return { record: existing || null, inside: null, reason: 'HOLIDAY', holiday };
+  }
+
   const dist = distanceMeters(lat, lng, office.latitude, office.longitude);
   // GPS ki galti (accuracy) bhi ginte hain: agar "galti ka gola" office ke radius ko chhu raha hai to employee andar maana jata hai.
   // (Office ke andar baithe GPS 20-50m idhar-udhar hota hai; sirf seedhi doori dekhne se baar-baar "bahar" ban jata tha.)
@@ -407,6 +414,7 @@ async function sweepExpiredExits() {
   return stale.length;
 }
 
+const { holidayInfo } = require('./holidays');
 const { WEEKLY_OFF } = require('./weeklyOff');
 function weekdayIST() {
   return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).getDay();
@@ -415,7 +423,7 @@ function weekdayIST() {
 // Shift start + grace ke baad bhi jo employee office me nahi aaya use LATE mark karta hai.
 // (Leave/WFH/on-duty/field staff aur weekly off ko chhod kar.) Aane par wo PRESENT + LATE hi dikhega.
 async function markNoShowsLate() {
-  if (WEEKLY_OFF.includes(weekdayIST())) return 0;
+  if ((await holidayInfo(todayIST())).isHoliday) return 0; // holiday / weekly off: late bhi nahi
   const date = todayIST();
   const nowMin = minutesNowIST();
   const [employees, shifts, records, leaves] = await Promise.all([
@@ -472,7 +480,7 @@ async function markNoShowsLate() {
 // Shift khatam ho gaya aur employee na office aaya (GPS) na field work (client check-in) kiya -> ABSENT.
 // (Approved leave, weekly off wale nahi. Office staff aur field staff dono par lagta hai.)
 async function markAbsentNoShows() {
-  if (WEEKLY_OFF.includes(weekdayIST())) return 0;
+  if ((await holidayInfo(todayIST())).isHoliday) return 0; // holiday / weekly off: absent nahi
   const date = todayIST();
   const nowMin = minutesNowIST();
   const [employees, shifts, records, leaves] = await Promise.all([

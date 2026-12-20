@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useAccess } from '../../lib/access';
 import { RoleAccessPanel } from './RoleAccessPanel';
 import { RecoveryPanel } from './RecoveryPanel';
+import { HolidaySettings } from './HolidaySettings';
+import { HolidayInfo, getTodayHolidayApi } from '../../lib/api';
 import { Lock } from 'lucide-react';
 import { pushLayer, resetLayers, useBackClose } from '../../lib/backStack';
 import { Avatar } from './Avatar';
@@ -147,6 +149,15 @@ export function AdminDashboard({
   useBackClose(() => setInspectAuditEmployee(null), inspectAuditEmployee !== null);
   useEffect(() => () => resetLayers(), []);
 
+  // Aaj holiday / weekly off hai? (roster me "HOLIDAY" dikhane ke liye)
+  const [todayHoliday, setTodayHoliday] = useState<HolidayInfo | null>(null);
+  useEffect(() => {
+    const load = () => getTodayHolidayApi().then(setTodayHoliday).catch(() => {});
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => clearInterval(t);
+  }, [activeTab]);
+
   // Metrics — sab live data (employees/attendanceRecords/offices) se calculate hote hain
   const totalEmployees = employees.filter((e) => e.status === 'ACTIVE').length;
   const presentToday = attendanceRecords.filter(
@@ -226,6 +237,7 @@ export function AdminDashboard({
         leaves={leaves}
         citiesCount={citiesCount}
         pendingApprovals={pendingApprovalsCount}
+        holiday={todayHoliday}
       />)}
 
       {/* Is login ko jo hissa nahi mila uska message */}
@@ -265,6 +277,7 @@ export function AdminDashboard({
             attendanceRecords={attendanceRecords}
             offices={offices}
             shifts={shifts}
+            holiday={todayHoliday}
             onViewEmployeeAudit={(emp, rec) => setInspectAuditEmployee({ employee: emp, record: rec })}
             onToggleEmployeeStatus={onToggleEmployeeStatus}
             onDeleteEmployee={onDeleteEmployee}
@@ -326,11 +339,14 @@ export function AdminDashboard({
         )} */}
 
         {activeTab === 'policy' && (
-          <ShiftPolicySettings
-            policy={policy}
-            shifts={shifts}
-            onSavePolicy={onSavePolicy}
-          />
+          <div className="space-y-5">
+            <ShiftPolicySettings
+              policy={policy}
+              shifts={shifts}
+              onSavePolicy={onSavePolicy}
+            />
+            <HolidaySettings />
+          </div>
         )}
 
         {activeTab === 'audit' && <AuditLogViewer logs={auditLogs} />}

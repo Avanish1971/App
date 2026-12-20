@@ -8,6 +8,7 @@ const { broadcastAdmin } = require('../utils/realtime');
 const Employee = require('../models/Employee');
 const LeaveRequest = require('../models/LeaveRequest');
 const { WEEKLY_OFF } = require('../utils/weeklyOff');
+const { holidayInfo, offDaysBetween } = require('../utils/holidays');
 
 // GET /api/attendance?date=2026-10-14  -> us din ke saare records (default: aaj, IST)
 router.get('/', async (req, res) => {
@@ -36,10 +37,11 @@ router.get('/monthly/:month', async (req, res) => {
 // Kisi bhi date range (from..to, dono shamil, YYYY-MM-DD) ka har employee ka hisaab:
 // kitne din aaya, late, half day, leave (approved), absent, total hours
 async function buildSummary(from, to) {
-  const [employees, records, leaves] = await Promise.all([
+  const [employees, records, leaves, isOff] = await Promise.all([
     Employee.find({}, 'id status').lean(),
     AttendanceRecord.find({ date: { $gte: from, $lte: to } }).lean(),
     LeaveRequest.find({ status: 'APPROVED', startDate: { $lte: to }, endDate: { $gte: from } }).lean(),
+    offDaysBetween(from, to), // holiday + weekly off
   ]);
 
   const CAME = ['PRESENT', 'ON_DUTY', 'HALF_DAY', 'CHECKED_OUT', 'ON_BREAK'];
@@ -51,6 +53,7 @@ async function buildSummary(from, to) {
     const row = out.get(r.employeeId);
     if (!row) continue;
     const came = Boolean(r.checkInTime) || CAME.includes(r.status);
+    if (!came && isOff(r.date)) continue; // holiday par absent / schedule gina hi nahi jata
     if (came) row.came += 1;
     if (came && r.isLate) row.late += 1; // late sirf unka jo aaye the
     if (r.status === 'HALF_DAY') row.half += 1;
@@ -67,7 +70,7 @@ async function buildSummary(from, to) {
     const lt = l.endDate < to ? l.endDate : to;
     let days = 0;
     for (let d = new Date(`${lf}T00:00:00Z`), end = new Date(`${lt}T00:00:00Z`), i = 0; d <= end && i < 400; d.setUTCDate(d.getUTCDate() + 1), i += 1) {
-      if (!WEEKLY_OFF.includes(d.getUTCDay())) days += 1;
+      if (!isOff(d.toISOString().slice(0, 10))) days += 1;
     }
     row.leave += l.isHalfDay && l.startDate === l.endDate ? Math.min(days, 1) * 0.5 : days;
   }
@@ -119,6 +122,14 @@ router.get('/:employeeId', async (req, res) => {
 router.put('/:employeeId/today', async (req, res) => {
   try {
     const date = todayIST();
+    // Holiday / weekly off par attendance nahi lagti (jo pehle se check-in hai uska break/checkout chalta rahega)
+    const hol = await holidayInfo(date);
+    if (hol.isHoliday) {
+      const already = await AttendanceRecord.findOne({ employeeId: req.params.employeeId, date }, 'checkInTime').lean();
+      if (!(already && already.checkInTime)) {
+        return res.status(409).json({ error: `Aaj ${hol.name} hai. Holiday par attendance nahi lagti.`, holiday: hol });
+      }
+    }
     const update = { ...req.body, employeeId: req.params.employeeId, date };
     // Ye fields server khud sambhalta hai, purana app-copy inhe overwrite na kare
     ['_id', 'createdAt', 'updatedAt', 'outsideSince', 'lastPingAt', 'lastLat', 'lastLng',

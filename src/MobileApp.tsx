@@ -144,12 +144,25 @@ export default function MobileApp() {
 
   // Admin ne leave approve/reject ki ya branch transfer kiya: apna data turant naya le lo
   useLiveEvents('employee', authed && !!me, (event) => {
-    if (event === 'leave-updated' || event === 'profile-updated') {
+    if (event === 'leave-updated' || event === 'profile-updated' || event === 'holiday-updated') {
       getMeApi()
         .then((data) => setMe(data))
         .catch(() => {});
     }
   });
+
+  // App wapas khule (ya raat 12 ke baad din badle) to aaj ka holiday / attendance naya le lo
+  useEffect(() => {
+    if (!authed) return;
+    const onVisible = () => {
+      if (document.visibilityState !== 'visible') return;
+      getMeApi()
+        .then((data) => setMe(data))
+        .catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [authed]);
 
   // Phone app me: pehle location permission + GPS ON hona zaroori (install ke baad pehli baar bhi). Browser me skip.
   const [locationReady, setLocationReady] = useState(() => !isNativeApp());
@@ -225,13 +238,14 @@ export default function MobileApp() {
       <MobileAppSimulator
         employee={e}
         office={me.office}
-        shift={me.shift}
         attendance={attendance}
         payrollItem={payrollItem}
         livePosition={livePosition}
         locationStatus={locationStatus}
         leaves={me.leaves}
         leaveBalance={me.leaveBalance || null}
+        holiday={me.holiday || null}
+        upcomingHolidays={me.upcomingHolidays || []}
         onUpdateAttendance={handleUpdateAttendance}
         onApplyLeave={handleApplyLeave}
         onApplyRegularization={handleApplyRegularization}

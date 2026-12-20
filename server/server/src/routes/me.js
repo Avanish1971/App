@@ -11,6 +11,8 @@ const SalarySlip = require('../models/SalarySlip');
 const { forEmployee } = require('./messages');
 const { todayIST, nowTimeIST, minutesNowIST, parseClock } = require('../utils/time');
 const { getBalance } = require('../utils/leaveBalance');
+const { holidayInfo } = require('../utils/holidays');
+const Holiday = require('../models/Holiday');
 const { sign } = require('../utils/token');
 const { broadcastAdmin } = require('../utils/realtime');
 
@@ -38,7 +40,13 @@ router.get('/', async (req, res) => {
     ]);
     // Leave balance me kuch bhi gadbad ho to bhi attendance wala app load hona nahi rukna chahiye
     const leaveBalance = await getBalance(emp, todayIST().slice(0, 4)).catch(() => null);
-    res.json({ employee: emp, office: office || null, shift: shift || null, attendance: attendance || null, leaves, leaveBalance });
+    // Aaj holiday / weekly off hai? + aane wali holidays (mobile par Holiday dikhane ke liye)
+    const today = todayIST();
+    const [holiday, upcomingHolidays] = await Promise.all([
+      holidayInfo(today).catch(() => ({ isHoliday: false, date: today })),
+      Holiday.find({ date: { $gt: today } }).sort({ date: 1 }).limit(5).lean().catch(() => []),
+    ]);
+    res.json({ employee: emp, office: office || null, shift: shift || null, attendance: attendance || null, leaves, leaveBalance, holiday, upcomingHolidays: upcomingHolidays.map((h) => ({ id: h.id, date: h.date, name: h.name })) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -60,6 +68,9 @@ router.post('/client-visits', async (req, res) => {
     if (emp.workType !== 'FIELD_WORK') {
       return res.status(403).json({ error: 'Client visit sirf Field Work wale employee ke liye hai' });
     }
+
+    const hol = await holidayInfo(todayIST());
+    if (hol.isHoliday) return res.status(409).json({ error: `Aaj ${hol.name} hai. Holiday par client check-in nahi hota.` });
 
     // Field work bhi sirf working hours me: shift khatam hone ke baad client check-in nahi hoga
     const visitShift = await Shift.findOne({ id: emp.shiftId });

@@ -238,7 +238,29 @@ export interface MeData {
   attendance: AttendanceRecord | null;
   leaves: LeaveRequest[];
   leaveBalance?: LeaveBalance;
+  holiday?: HolidayInfo; // aaj holiday / weekly off hai?
+  upcomingHolidays?: HolidayItem[];
 }
+
+// ---- Holidays ----
+export interface HolidayInfo {
+  isHoliday: boolean;
+  type?: 'HOLIDAY' | 'WEEKLY_OFF';
+  name?: string;
+  date?: string;
+}
+export interface HolidayItem {
+  id: string;
+  date: string;
+  name: string;
+}
+export const getHolidaysApi = (year?: string) =>
+  request<{ weeklyOff: number[]; holidays: HolidayItem[] }>(`/api/holidays${year ? `?year=${year}` : ''}`);
+export const getTodayHolidayApi = () => request<HolidayInfo>('/api/holidays/today');
+export const addHolidayApi = (date: string, name: string) =>
+  request<HolidayItem>('/api/holidays', { method: 'POST', body: JSON.stringify({ date, name }) });
+export const deleteHolidayApi = (id: string) => request<{ ok: boolean }>(`/api/holidays/${id}`, { method: 'DELETE' });
+
 export const getMeApi = () =>
   request<MeData>('/api/me').then((d) => ({ ...d, employee: withAvatar(d.employee) }));
 

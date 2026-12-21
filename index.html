@@ -1,4 +1,4 @@
-﻿<!doctype html>
+<!doctype html>
 <html lang="en">
   <head>
 <script>
@@ -36,11 +36,27 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  </head>
+  <script>
+(function(){
+  function maskPwd(el){
+    if(el && el.tagName==='INPUT' && el.type==='password'){
+      el.type='text';
+      el.style.webkitTextSecurity='disc';
+      el.setAttribute('autocomplete','one-time-code');
+    }
+  }
+  new MutationObserver(function(){
+    document.querySelectorAll('input[type="password"]').forEach(maskPwd);
+  }).observe(document.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['type']});
+  document.addEventListener('focusin',function(e){maskPwd(e.target);},true);
+})();
+</script>
+</head>
   <body class="bg-slate-50 text-slate-800 font-sans antialiased selection:bg-indigo-500 selection:text-white">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-  </body>
+  <script>if('serviceWorker' in navigator){window.addEventListener('load',()=>{navigator.serviceWorker.register('/sw.js').catch(()=>{});});}</script>
+</body>
 </html>
 
 

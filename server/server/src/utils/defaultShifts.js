@@ -1,4 +1,4 @@
-// Har company ke liye standard shift: First (8 AM - 2 PM), Second (8 AM - 4 PM), Third (9 AM - 5 PM) aur General (10 AM - 6 PM).
+// Har company ke liye standard shift: First (8 AM - 2 PM), Second (8 AM - 4 PM), Third (9 AM - 5 PM), General (10 AM - 6 PM) aur Afternoon (2 PM - 8 PM).
 // Company me ye shift na ho to apne aap ban jaati hain (tenant context me chalana hai).
 const Shift = require('../models/Shift');
 
@@ -9,6 +9,7 @@ const DEFAULT_SHIFTS = [
   { id: 'shift_second', name: 'Second Shift', startTime: '08:00 AM', endTime: '04:00 PM', ...COMMON },
   { id: 'shift_third', name: 'Third Shift', startTime: '09:00 AM', endTime: '05:00 PM', ...COMMON },
   { id: 'shift_general', name: 'General Shift', startTime: '10:00 AM', endTime: '06:00 PM', ...COMMON },
+  { id: 'shift_afternoon', name: 'Afternoon Shift', startTime: '02:00 PM', endTime: '08:00 PM', ...COMMON },
 ];
 const DEFAULT_SHIFT_IDS = DEFAULT_SHIFTS.map((s) => s.id);
 

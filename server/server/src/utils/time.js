@@ -34,4 +34,19 @@ function parseClock(str) {
   return h * 60 + min;
 }
 
-module.exports = { todayIST, nowTimeIST, minutesNowIST, parseClock };
+// Shift shuru hone se kitne minute pehle se attendance lagna shuru ho (.env: EARLY_CHECKIN_MINUTES, default 60).
+// Isse dopahar (2 PM) ki shift wale ka subah 9 baje office me hona "present" nahi ginta.
+const EARLY_CHECKIN_MINUTES = Number.isFinite(Number(process.env.EARLY_CHECKIN_MINUTES)) && process.env.EARLY_CHECKIN_MINUTES !== undefined && process.env.EARLY_CHECKIN_MINUTES !== ''
+  ? Number(process.env.EARLY_CHECKIN_MINUTES)
+  : 60;
+
+function fmtClock(totalMin) {
+  const m = ((Math.round(totalMin) % 1440) + 1440) % 1440;
+  let h = Math.floor(m / 60);
+  const mm = String(m % 60).padStart(2, '0');
+  const ap = h >= 12 ? 'PM' : 'AM';
+  h = h % 12 || 12;
+  return `${String(h).padStart(2, '0')}:${mm} ${ap}`;
+}
+
+module.exports = { todayIST, nowTimeIST, minutesNowIST, parseClock, EARLY_CHECKIN_MINUTES, fmtClock };

@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const AttendanceRecord = require('../models/AttendanceRecord');
-const { todayIST, nowTimeIST, parseClock } = require('../utils/time');
+const { todayIST, nowTimeIST, minutesNowIST, parseClock, EARLY_CHECKIN_MINUTES, fmtClock } = require('../utils/time');
 const Shift = require('../models/Shift');
 const { processPing, markSignalLost } = require('../utils/geofence');
 const { broadcastAdmin } = require('../utils/realtime');
@@ -128,6 +128,20 @@ router.put('/:employeeId/today', async (req, res) => {
       const already = await AttendanceRecord.findOne({ employeeId: req.params.employeeId, date }, 'checkInTime').lean();
       if (!(already && already.checkInTime)) {
         return res.status(409).json({ error: `Aaj ${hol.name} hai. Holiday par attendance nahi lagti.`, holiday: hol });
+      }
+    }
+    // Check-in sirf employee ki apni shift ke time se (thoda pehle se) shuru hota hai
+    if (req.body && req.body.checkInTime) {
+      const had = await AttendanceRecord.findOne({ employeeId: req.params.employeeId, date }, 'checkInTime').lean();
+      if (!(had && had.checkInTime)) {
+        const emp0 = await Employee.findOne({ id: req.params.employeeId }, 'shiftId').lean();
+        const sh0 = emp0 ? await Shift.findOne({ id: emp0.shiftId }).lean() : null;
+        const st0 = sh0 && !sh0.isOvernight ? parseClock(sh0.startTime) : null;
+        if (st0 !== null && minutesNowIST() < st0 - EARLY_CHECKIN_MINUTES) {
+          return res.status(409).json({
+            error: `Aapki shift ${sh0.startTime} se shuru hoti hai. Check-in ${fmtClock(st0 - EARLY_CHECKIN_MINUTES)} ke baad hoga.`,
+          });
+        }
       }
     }
     const update = { ...req.body, employeeId: req.params.employeeId, date };

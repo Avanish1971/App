@@ -164,6 +164,20 @@ export default function MobileApp() {
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [authed]);
 
+  // App khuli rahe aur raat 12 baje din badle (Sunday -> Monday): holiday / attendance apne aap naya aa jaye
+  useEffect(() => {
+    if (!authed || !me) return;
+    const t = setInterval(() => {
+      const shownDate = me.holiday?.date;
+      if (shownDate && shownDate !== todayStr()) {
+        getMeApi()
+          .then((data) => setMe(data))
+          .catch(() => {});
+      }
+    }, 30000);
+    return () => clearInterval(t);
+  }, [authed, me]);
+
   // Phone app me: pehle location permission + GPS ON hona zaroori (install ke baad pehli baar bhi). Browser me skip.
   const [locationReady, setLocationReady] = useState(() => !isNativeApp());
   if (!locationReady) {
@@ -245,6 +259,7 @@ export default function MobileApp() {
         leaves={me.leaves}
         leaveBalance={me.leaveBalance || null}
         holiday={me.holiday || null}
+        shift={me.shift || null}
         upcomingHolidays={me.upcomingHolidays || []}
         onUpdateAttendance={handleUpdateAttendance}
         onApplyLeave={handleApplyLeave}

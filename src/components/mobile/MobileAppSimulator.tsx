@@ -58,6 +58,8 @@ interface MobileAppSimulatorProps {
   // Aaj holiday / weekly off hai? (holiday par na present lagta hai na absent)
   holiday?: { isHoliday: boolean; type?: 'HOLIDAY' | 'WEEKLY_OFF'; name?: string; date?: string } | null;
   upcomingHolidays?: { id: string; date: string; name: string }[];
+  // Employee ki apni shift (admin ne Add Employee me jo chuni)
+  shift?: { name: string; startTime: string; endTime: string; isOvernight?: boolean } | null;
 }
 
 export function MobileAppSimulator({
@@ -75,6 +77,7 @@ export function MobileAppSimulator({
   locationStatus,
   holiday,
   upcomingHolidays = [],
+  shift,
   onLogout,
 }: MobileAppSimulatorProps) {
   // Ab location asli GPS se aati hai. GPS nahi mila to hasFix = false.
@@ -152,6 +155,10 @@ export function MobileAppSimulator({
   // Check-In Action: sirf office ke radius ke andar. Bahar se check-in nahi hota (koi WFH nahi).
   const [checkInMsg, setCheckInMsg] = useState<string | null>(null);
   const handleCheckIn = () => {
+    if (beforeShift && shift) {
+      setCheckInMsg(`Aapki shift ${shift.startTime} se shuru hoti hai. Shift shuru hone se thoda pehle check-in hoga.`);
+      return;
+    }
     if (!(hasFix && geoResult.isInside)) {
       setCheckInMsg(
         hasFix
@@ -303,6 +310,23 @@ export function MobileAppSimulator({
   const isHoliday = Boolean(holiday?.isHoliday) && !attendance.checkInTime;
   const fmtHolidayDate = (d: string) =>
     new Date(`${d}T00:00:00`).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', weekday: 'short' });
+  // Shift ka time (employee ki apni shift). Shift shuru hone se 60 min pehle se check-in hota hai.
+  const EARLY_MIN = 60;
+  const clockToMin = (str?: string) => {
+    const m = String(str || '').trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i);
+    if (!m) return null;
+    let h = Number(m[1]);
+    const ap = (m[3] || '').toUpperCase();
+    if (ap === 'PM' && h < 12) h += 12;
+    if (ap === 'AM' && h === 12) h = 0;
+    return h * 60 + Number(m[2]);
+  };
+  const shiftStartMin = shift && !shift.isOvernight ? clockToMin(shift.startTime) : null;
+  const nowMinIST = (() => {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    return Number(parts.find((x) => x.type === 'hour')?.value) * 60 + Number(parts.find((x) => x.type === 'minute')?.value);
+  })();
+  const beforeShift = shiftStartMin !== null && nowMinIST < shiftStartMin - EARLY_MIN && !attendance.checkInTime;
   const workTypeLabel = employee.workType === 'FIELD_WORK' ? 'Field Work' : 'WFO (Office)';
   const geoOk = hasFix && geoResult.verdict === 'VERIFIED';
   const statusPillCls =
@@ -425,12 +449,18 @@ export function MobileAppSimulator({
                 <Building className="w-4 h-4 text-indigo-500 shrink-0" />
                 <span className="truncate">{office.name}</span>
               </div>
-              {office.workingHours && (
+              {(shift || office.workingHours) && (
                 <span className="shrink-0 px-3 py-1 rounded-full bg-slate-100 border border-slate-200 text-[11px] text-slate-600 font-mono">
-                  {office.workingHours}
+                  {shift ? `${shift.startTime} – ${shift.endTime}` : office.workingHours}
                 </span>
               )}
             </div>
+            {shift && (
+              <div className="-mt-1 flex items-center gap-1.5 text-[11px] text-slate-500">
+                <Clock className="w-3.5 h-3.5 text-indigo-400" />
+                Aapki shift: <strong className="text-slate-700">{shift.name}</strong>
+              </div>
+            )}
             <div
               className={`p-3.5 rounded-2xl border flex items-start gap-3 ${
                 geoOk ? 'bg-emerald-50 border-emerald-200 text-emerald-700' : 'bg-orange-50 border-orange-200 text-orange-700'
@@ -488,6 +518,12 @@ export function MobileAppSimulator({
                 </div>
               </div>
             </div>
+
+            {beforeShift && shift && (
+              <div className="w-full py-2.5 px-3 rounded-2xl text-xs font-medium text-center bg-indigo-50 border border-indigo-200 text-indigo-800 leading-relaxed">
+                Aapki shift <strong>{shift.startTime}</strong> se shuru hogi. Attendance shift se thoda pehle se lagna shuru hogi.
+              </div>
+            )}
 
             {(attendance.totalOutMinutes || 0) > 0 && (
               <div className="w-full py-2.5 px-3 rounded-2xl text-xs font-medium text-center bg-amber-50 border border-amber-200 text-amber-800">

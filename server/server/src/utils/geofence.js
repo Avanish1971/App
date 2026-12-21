@@ -8,7 +8,7 @@ const Shift = require('../models/Shift');
 const AttendanceRecord = require('../models/AttendanceRecord');
 const AttendancePolicy = require('../models/AttendancePolicy');
 const { distanceMeters } = require('./geo');
-const { todayIST, nowTimeIST, minutesNowIST, parseClock } = require('./time');
+const { todayIST, nowTimeIST, minutesNowIST, parseClock, EARLY_CHECKIN_MINUTES } = require('./time');
 const LeaveRequest = require('../models/LeaveRequest');
 const { broadcastAdmin } = require('./realtime');
 const { runWithTenant, currentTenantId } = require('./tenant');
@@ -257,6 +257,16 @@ async function processPingInner(employeeId, ping) {
       }
       await record.save();
       return { ...base, ignored: 'AFTER_HOURS', autoAbsent };
+    }
+  }
+  // Shift shuru hone se pehle (EARLY_CHECKIN_MINUTES se bhi pehle) attendance nahi lagti: employee ki apni shift ka time.
+  // Jaise 2 PM - 8 PM wala subah 9 baje office me ho to abhi PRESENT nahi hoga.
+  if (!record.checkInTime && record.status === 'SCHEDULED') {
+    const earlyShift = await getShift(record.shiftId || employee.shiftId);
+    const earlyStart = earlyShift && !earlyShift.isOvernight ? parseClock(earlyShift.startTime) : null;
+    if (earlyStart !== null && minutesNowIST() < earlyStart - EARLY_CHECKIN_MINUTES) {
+      await record.save();
+      return { ...base, ignored: 'BEFORE_SHIFT' };
     }
   }
   // Bahar gaya / wapas aaya ka hisaab (field staff: office se field par jaana bhi ginte hain)

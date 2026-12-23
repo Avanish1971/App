@@ -2,7 +2,7 @@
 // aur database ke indexes ko multi-company ke hisaab se theek karta hai. Naya/khali database ho to kuch nahi karta.
 const Company = require('../models/Company');
 const { runUnscoped } = require('./tenant');
-const { hashPassword, verifyPassword } = require('./password');
+const { hashPassword, verifyPassword, isHashed } = require('./password');
 
 const TENANT_MODELS = [
   require('../models/Employee'),
@@ -82,6 +82,25 @@ async function migrate() {
       }
     }
   });
+
+  // 3b) Purane employees ke plain-text password hash me badlo (har start par chalta hai, jo ho chuka use chhodta hai)
+  try {
+    await runUnscoped(async () => {
+      const Employee = require('../models/Employee');
+      const plain = await Employee.collection
+        .find({ password: { $type: 'string', $not: /^scrypt\$/ } }, { projection: { password: 1 } })
+        .toArray();
+      let n = 0;
+      for (const row of plain) {
+        if (!row.password || isHashed(row.password)) continue; // pehle se hash hua hai to dobara nahi
+        await Employee.collection.updateOne({ _id: row._id }, { $set: { password: await hashPassword(row.password) } });
+        n += 1;
+      }
+      if (n) console.log(`🔐 ${n} employee ke purane password hash kiye`);
+    });
+  } catch (err) {
+    console.error('Employee password hash migration fail:', err.message);
+  }
 
   // 4) Indexes: "id unique" ki jagah "company ke andar unique"
   for (const M of TENANT_MODELS) {

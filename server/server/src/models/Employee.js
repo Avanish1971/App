@@ -18,7 +18,7 @@ const EmployeeSchema = new mongoose.Schema({
   employmentType: String,
   workType: { type: String, enum: ['IN_OFFICE', 'FIELD_WORK'], default: 'IN_OFFICE' },
   loginId: { type: String, unique: true, sparse: true },
-  password: String,
+  password: { type: String, select: false }, // hash (scrypt). Kisi query / response me khud se nahi aata
   ctcAnnual: Number,
   basicMonthly: Number,
   hraMonthly: Number,
@@ -61,7 +61,13 @@ const EmployeeSchema = new mongoose.Schema({
   currentLat: Number,
   currentLng: Number,
   accuracyMeters: Number,
-}, { timestamps: true, versionKey: false });
+}, {
+  timestamps: true,
+  versionKey: false,
+  // Password (hash bhi) kisi JSON response me kabhi na jaye
+  toJSON: { transform: (doc, ret) => { delete ret.password; return ret; } },
+  toObject: { transform: (doc, ret) => { delete ret.password; return ret; } },
+});
 
 EmployeeSchema.plugin(require('../utils/tenant').tenantPlugin);
 

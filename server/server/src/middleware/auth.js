@@ -94,4 +94,4 @@ async function requestsGuard(req, res, next) {
   return res.status(403).json({ error: 'Is kaam ki permission nahi hai' });
 }
 
-module.exports = { requireRole, guard, attendanceGuard, requestsGuard, tenantScope };
+module.exports = { readAuth, requireRole, guard, attendanceGuard, requestsGuard, tenantScope };

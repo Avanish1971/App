@@ -68,21 +68,23 @@ function tenantPlugin(schema) {
   });
 
   // 3) Naya document hamesha is company ke naam par
-  schema.pre('save', function applyTenantSave(next) {
+  // (Mongoose 8 aur 9 dono me chalta hai: next() ki jagah error throw karte hain)
+  schema.pre('save', function applyTenantSave() {
     const id = scope();
     if (id) {
-      if (this.companyId && this.companyId !== id) return next(new Error('Doosri company ka data nahi badal sakte'));
+      if (this.companyId && this.companyId !== id) throw new Error('Doosri company ka data nahi badal sakte');
       this.companyId = id;
     } else if (!this.companyId) {
-      return next(new Error('companyId missing'));
+      throw new Error('companyId missing');
     }
-    return next();
   });
 
-  schema.pre('insertMany', function applyTenantInsert(next, docs) {
+  schema.pre('insertMany', function applyTenantInsert(...args) {
     const id = scope();
-    if (id && Array.isArray(docs)) docs.forEach((d) => { d.companyId = id; });
-    next();
+    const docs = args.find((a) => Array.isArray(a)); // Mongoose 8: (next, docs), Mongoose 9: (docs, options)
+    if (id && docs) docs.forEach((d) => { d.companyId = id; });
+    const next = typeof args[0] === 'function' ? args[0] : null;
+    if (next) next();
   });
 }
 

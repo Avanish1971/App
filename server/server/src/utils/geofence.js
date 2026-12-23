@@ -14,6 +14,28 @@ const { broadcastAdmin } = require('./realtime');
 const { runWithTenant, currentTenantId } = require('./tenant');
 const Company = require('../models/Company');
 
+// HALF DAY ka countdown tabhi shuru ho jab employee SAAF bahar ho (GPS ke ek-do jhatke se nahi):
+//  - lagatar itni baar bahar mila  - aur office ke radius se itne meter AUR door (GPS ki galti ke upar)
+const EXIT_MIN_STREAK = Number(process.env.EXIT_MIN_STREAK) || 3;
+const EXIT_MARGIN_METERS = process.env.EXIT_MARGIN_METERS !== undefined && process.env.EXIT_MARGIN_METERS !== '' && Number.isFinite(Number(process.env.EXIT_MARGIN_METERS))
+  ? Number(process.env.EXIT_MARGIN_METERS)
+  : 100; // office radius ke upar itne meter aur door ho tabhi "saaf bahar" maana jata hai (pehle 40 tha: indoor GPS drift se half day lag jata tha)
+
+// GPS ka achanak kudna (basement / building ke andar):
+//  - itne meter se zyada door ki nayi location, aur
+//  - itne kam time me ki itni speed (m/s) mumkin hi nahi (15 m/s = 54 km/h)  -> GPS ki galti maani jati hai, ignore.
+//  (3 baar lagatar aisa ho to maan lete hain ki employee sach me wahan hai.)
+const GPS_JUMP_MIN_METERS = Number(process.env.GPS_JUMP_MIN_METERS) || 120;
+const GPS_MAX_SPEED_MPS = Number(process.env.GPS_MAX_SPEED_MPS) || 15;
+const GPS_MAX_GLITCHES = 3;
+// "Bahar" ki readings tabhi gini jati hain jab ek hi jagah tik rahi hon (ya office se aur door ja rahi hon).
+// Idhar-udhar uchhalti readings (GPS drift) ka countdown dobara shuru hota hai.
+const EXIT_CLUSTER_METERS = Number(process.env.EXIT_CLUSTER_METERS) || 150;
+
+// Do ping ke beech itna gap ho (phone so gaya / app background) to "bahar" ka countdown dobara shuru hota hai.
+// Purani bahar wali reading ke bharose half day nahi lagta.
+const EXIT_PING_GAP_MS = (Number(process.env.EXIT_PING_GAP_MINUTES) || 5) * 60000;
+
 // In status wale employees ka attendance GPS se nahi badalta
 const PROTECTED_STATUSES = ['ON_LEAVE', 'ON_DUTY', 'ON_BREAK', 'HALF_DAY', 'CHECKED_OUT'];
 
@@ -77,6 +99,7 @@ async function getPolicy() {
     return {
       gpsAccuracyMaxMeters: (p && p.gpsAccuracyMaxMeters) || 50,
       exitGracePeriodMinutes: p && typeof p.exitGracePeriodMinutes === 'number' ? p.exitGracePeriodMinutes : 10,
+      autoCheckoutTime: (p && p.autoCheckoutTime) || '09:00 PM', // din ka aakhri auto check-out
     };
   });
 }
@@ -119,32 +142,60 @@ async function isLateNow(record, employee) {
   return start !== null && minutesNowIST() > start + (shift.gracePeriodMinutes || 0);
 }
 
-// Employee office ke radius se grace time se zyada bahar raha: din band karo.
-//  - Shift ke BEECH me gaya  -> HALF DAY
-//  - Shift khatam hone ke time (ya baad) gaya -> CHECKED_OUT (din poora)
-async function finishDay(record, employee, lat, lng, accuracy, minutesOutside) {
+const fmtDur = (min) => `${Math.floor(Math.max(0, min) / 60)}h ${String(Math.round(Math.max(0, min) % 60)).padStart(2, '0')}m`;
+// Date -> "09:48 AM" (IST), jaisa checkInTime hota hai
+const istClock = (d) => new Date(d).toLocaleTimeString('en-US', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' });
+
+// Shift khatam ho chuki hai? (end time - early checkout margin ke baad). Tab office se jaana normal hai: koi action nahi.
+async function isShiftOver(record, employee) {
   const shift = await getShift(record.shiftId || (employee && employee.shiftId));
   const end = shift && !shift.isOvernight ? parseClock(shift.endTime) : null;
+  return end !== null && minutesNowIST() >= end - ((shift && shift.earlyCheckoutMinutes) || 0);
+}
+
+// Din band karo.
+//  - Shift ke BEECH me office se gaya   -> HALF DAY
+//  - Shift khatam hone ke time (ya baad) -> CHECKED_OUT, "shift puri hui" (shiftCompleted). Isme koi action / penalty nahi.
+// opts.checkOutTime = asli jaane ka time (jaise phone band tha to last ping ka time), opts.auto = server ne khud band kiya.
+async function finishDay(record, employee, lat, lng, accuracy, minutesOutside, opts = {}) {
+  const shift = await getShift(record.shiftId || (employee && employee.shiftId));
+  const start = shift && !shift.isOvernight ? parseClock(shift.startTime) : null;
+  const end = shift && !shift.isOvernight ? parseClock(shift.endTime) : null;
   const early = (shift && shift.earlyCheckoutMinutes) || 0;
-  const nowMin = minutesNowIST();
+  const outTime = opts.checkOutTime || nowTimeIST();
+  const outMin = parseClock(outTime);
+  const nowMin = outMin !== null ? outMin : minutesNowIST();
   const midShift = end !== null && nowMin < end - early;
 
   const inMin = record.checkInTime ? parseClock(record.checkInTime) : null;
   if (inMin !== null) record.workingMinutes = Math.max(0, nowMin - inMin - (record.breakMinutes || 0));
+  const expected = start !== null && end !== null ? Math.max(0, end - start) : 0;
+  record.shiftMinutes = expected;
 
-  record.checkOutTime = nowTimeIST();
+  record.checkOutTime = outTime;
   record.checkOutLat = lat;
   record.checkOutLng = lng;
   record.outsideSince = undefined;
+  const worked = fmtDur(record.workingMinutes || 0);
   if (midShift) {
     record.status = 'HALF_DAY';
     record.isEarlyExit = true;
+    record.shiftCompleted = false;
+    record.checkOutReason = 'EARLY_EXIT';
     record.events.push(
-      newEvent('CHECK_OUT', lat, lng, accuracy, `Shift ke beech me office radius ke bahar ${minutesOutside} min -> HALF DAY`)
+      newEvent('CHECK_OUT', lat, lng, accuracy, `Shift ke beech me office radius ke bahar ${minutesOutside} min -> HALF DAY (kaam ${worked}${expected ? ` / ${fmtDur(expected)}` : ''})`)
     );
   } else {
     record.status = 'CHECKED_OUT';
-    record.events.push(newEvent('CHECK_OUT', lat, lng, accuracy, 'Shift khatam, office se nikle -> CHECK-OUT (din poora)'));
+    record.isEarlyExit = false;
+    record.shiftCompleted = true;
+    record.checkOutReason = opts.reason || (opts.auto ? 'SHIFT_COMPLETE_AUTO' : 'SHIFT_COMPLETE');
+    const full = expected > 0 && (record.workingMinutes || 0) >= expected - early;
+    const hours = expected ? `Kaam ${worked} / ${fmtDur(expected)}${full ? ' (poora)' : ' (thoda kam: late aane ya break ki wajah se)'}` : `Kaam ${worked}`;
+    const why = opts.note || 'Office se nikle (ghar ja rahe)';
+    record.events.push(
+      newEvent('CHECK_OUT', lat, lng, accuracy, `Shift puri hui${shift ? ` (${shift.startTime} - ${shift.endTime})` : ''}. ${why} -> CHECK-OUT. ${hours}. Koi action nahi.`)
+    );
   }
 }
 
@@ -219,6 +270,7 @@ async function processPingInner(employeeId, ping) {
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
 
+  const prevPingAt = record.lastPingAt; // pichhli ping kab aayi thi (gap pakadne ke liye)
   record.lastPingAt = new Date();
   // Signal wapas aa gaya
   const restored = Boolean(record.signalLost);
@@ -226,18 +278,37 @@ async function processPingInner(employeeId, ping) {
     record.signalLost = false;
     record.events.push(newEvent('SIGNAL_RESTORED', lat, lng, accuracy, 'Location wapas aane lagi'));
   }
-  record.lastLat = lat;
-  record.lastLng = lng;
-  record.lastDistanceMeters = dist;
-  if (inside) record.verifiedVia = ipInside ? 'WIFI' : 'GPS';
-
+  const goodFix = ipInside || !accuracy || accuracy <= maxAcc;
+  // Map / "aakhri location" sirf pakki (accuracy theek) reading se badalti hai, taaki idhar-udhar na hile
+  const stableFix = ipInside || !accuracy || accuracy <= policy.gpsAccuracyMaxMeters;
   const base = { record, inside, distanceMeters: dist, officeName: office.name, restored };
 
-  // GPS kamzor hai -> sirf location save, status mat badlo
-  if (accuracy > maxAcc && !ipInside) {
+  // GPS kamzor hai -> sirf ping ka time yaad rakho. Pichhli bharose wali location waisi hi rehti hai (map par idhar-udhar nahi hilti).
+  if (!goodFix) {
     await record.save();
     return { ...base, ignored: 'LOW_ACCURACY' };
   }
+
+  // Achanak bahut door kudi hui location = GPS ki galti (basement me aam hai). Check-in ho chuka ho to ise ignore karo.
+  if (stableFix && record.checkInTime && !ipInside && record.lastLat != null && record.lastLng != null && record.lastGoodAt) {
+    const gapSec = Math.max(1, (Date.now() - new Date(record.lastGoodAt).getTime()) / 1000);
+    if (gapSec < 600) {
+      const jump = distanceMeters(record.lastLat, record.lastLng, lat, lng);
+      if (jump > GPS_JUMP_MIN_METERS && jump / gapSec > GPS_MAX_SPEED_MPS && (record.glitchStreak || 0) < GPS_MAX_GLITCHES) {
+        record.glitchStreak = (record.glitchStreak || 0) + 1;
+        await record.save();
+        return { ...base, ignored: 'GPS_JUMP' };
+      }
+    }
+  }
+  if (stableFix) {
+    record.glitchStreak = 0;
+    record.lastGoodAt = new Date();
+    record.lastLat = lat;
+    record.lastLng = lng;
+    record.lastDistanceMeters = dist;
+  }
+  if (inside) record.verifiedVia = ipInside ? 'WIFI' : 'GPS';
   record.outsideStreak = inside ? 0 : (record.outsideStreak || 0) + 1; // lagatar kitni baar bahar mila (ek-do jhatke ignore)
   record.insideGeofence = inside; // kamzor GPS se ye flag nahi badalta (baar-baar andar/bahar na ho)
   // Attendance SIRF working hours (shift) me lagti hai. Shift khatam hone ke baad pehli baar office aaye
@@ -342,17 +413,66 @@ async function processPingInner(employeeId, ping) {
       }
     }
     record.outsideSince = undefined;
+    record.outsideAnchorLat = undefined;
+    record.outsideAnchorLng = undefined;
   } else if (record.status === 'PRESENT') {
-    if (!record.outsideSince) {
-      record.outsideSince = new Date();
-      record.events.push(
-        newEvent('GEOFENCE_EXIT', lat, lng, accuracy,
-          `${office.name} ke radius se bahar (${dist}m door). ${policy.exitGracePeriodMinutes} min me wapas nahi aaye to shift ke beech me HALF DAY lagega`)
-      );
-    }
-    const minutesOutside = (Date.now() - new Date(record.outsideSince).getTime()) / 60000;
-    if (minutesOutside >= policy.exitGracePeriodMinutes) {
-      await finishDay(record, employee, lat, lng, accuracy, Math.round(minutesOutside));
+    // Bahar ka countdown (HALF DAY) sirf tab chalta hai jab employee SAAF bahar ho:
+    //  - GPS reading bharose layak (galti admin ki limit se kam)
+    //  - radius + GPS ki galti + EXIT_MARGIN_METERS se bhi door
+    //  - lagatar EXIT_MIN_STREAK baar bahar mila
+    // Office ke andar GPS 50-150m idhar-udhar ho jata hai; pehle ek jhatke se bhi countdown shuru ho jata tha aur
+    // phone ping bhejna band kare (lock / background) to sweeper 10 min baad HALF DAY laga deta tha.
+    const reliable = !accuracy || accuracy <= policy.gpsAccuracyMaxMeters;
+    const clearlyOutside = reliable && dist - accuracy > office.radiusMeters + EXIT_MARGIN_METERS && record.outsideStreak >= EXIT_MIN_STREAK;
+    if (!clearlyOutside) {
+      record.outsideSince = undefined; // shak wali reading: countdown nahi
+      record.outsideAnchorLat = undefined;
+      record.outsideAnchorLng = undefined;
+    } else {
+      // Pichhli ping ke baad bada gap aa gaya (location band / phone so gaya) to purani "bahar" reading par bharosa nahi
+      if (record.outsideSince && prevPingAt && Date.now() - new Date(prevPingAt).getTime() > EXIT_PING_GAP_MS) {
+        record.outsideSince = undefined;
+      }
+      // Bahar ki readings ek hi jagah tiki hon (ya office se aur door ja rahi hon) tabhi countdown chalta hai.
+      // Agar pichhli "bahar" reading se bahut idhar-udhar ho rahi hain to ye GPS drift hai: countdown dobara shuru.
+      if (record.outsideAnchorLat != null && record.outsideAnchorLng != null) {
+        const fromAnchor = distanceMeters(record.outsideAnchorLat, record.outsideAnchorLng, lat, lng);
+        const anchorDist = distanceMeters(office.latitude, office.longitude, record.outsideAnchorLat, record.outsideAnchorLng);
+        const steady = fromAnchor <= EXIT_CLUSTER_METERS; // wahin tika hua
+        const movingAway = dist >= anchorDist + 50; // office se sach me aur door ja raha hai
+        if (steady) {
+          // anchor wahi rehta hai
+        } else if (movingAway) {
+          record.outsideAnchorLat = lat; // aage badh gaya: ab isse mila kar dekhenge
+          record.outsideAnchorLng = lng;
+        } else {
+          // idhar-udhar uchhal rahi reading (GPS drift): countdown dobara shuru
+          record.outsideSince = undefined;
+          record.outsideAnchorLat = lat;
+          record.outsideAnchorLng = lng;
+        }
+      } else {
+        record.outsideAnchorLat = lat;
+        record.outsideAnchorLng = lng;
+      }
+      const shiftOver = await isShiftOver(record, employee);
+      if (!record.outsideSince) {
+        record.outsideSince = new Date();
+        const noticeGapOk = !record.exitNoticeAt || Date.now() - new Date(record.exitNoticeAt).getTime() > 15 * 60000;
+        if (!shiftOver && noticeGapOk) {
+          record.exitNoticeAt = new Date();
+          record.events.push(
+            newEvent('GEOFENCE_EXIT', lat, lng, accuracy,
+              `${office.name} ke radius se bahar (${dist}m door). ${policy.exitGracePeriodMinutes} min me wapas nahi aaye to shift ke beech me HALF DAY lagega`)
+          );
+        }
+      }
+      const minutesOutside = (Date.now() - new Date(record.outsideSince).getTime()) / 60000;
+      // Shift khatam ho chuki ho to office se nikalte hi check-out (koi waiting nahi, koi penalty nahi)
+      if (shiftOver || minutesOutside >= policy.exitGracePeriodMinutes) {
+        await finishDay(record, employee, lat, lng, accuracy, Math.round(minutesOutside),
+          shiftOver ? { note: `${office.name} se bahar gaye (${dist}m door), ghar ja rahe` } : {});
+      }
     }
   }
 
@@ -377,7 +497,7 @@ async function processPing(employeeId, ping) {
     }
     if (shouldBroadcast(employeeId, rec, result)) {
       broadcastAdmin('attendance', {
-        reason: result.restored ? 'SIGNAL_RESTORED' : result.autoAbsent ? 'AUTO_ABSENT' : undefined,
+        reason: result.restored ? 'SIGNAL_RESTORED' : result.autoAbsent ? 'AUTO_ABSENT' : rec.status === 'CHECKED_OUT' && rec.shiftCompleted ? 'SHIFT_COMPLETE' : undefined,
         record: typeof rec.toObject === 'function' ? rec.toObject() : rec,
         location: {
           employeeId,
@@ -414,17 +534,94 @@ async function sweepExpiredExits() {
     status: 'PRESENT',
     outsideSince: { $lte: cutoff },
   });
+  const freshMs = (Number(process.env.SIGNAL_LOST_MINUTES) || 5) * 60000;
+  let finished = 0;
   for (const record of stale) {
+    // Agar abhi kuch minute se koi ping aayi hi nahi (phone so gaya / location band / net band), to "bahar hai" ka koi
+    // taaza saboot nahi hai. Aise me half day NAHI lagta: sirf admin ke review ke liye flag lagta hai.
+    const lastPing = record.lastPingAt ? new Date(record.lastPingAt).getTime() : 0;
+    if (Date.now() - lastPing > freshMs) {
+      // Shift pehle hi khatam ho chuki hai: bahar jaana normal hai -> shift puri, check-out (jaane ka time = jab bahar dekha gaya)
+      const empForShift = await Employee.findOne({ id: record.employeeId });
+      if (await isShiftOver(record, empForShift)) {
+        await finishDay(record, empForShift, record.lastLat, record.lastLng, 0, 0, {
+          auto: true,
+          checkOutTime: istClock(record.outsideSince),
+          note: 'Office se bahar gaye, phir phone ki location band ho gayi (ghar ja rahe)',
+        });
+        await record.save();
+        broadcastAdmin('attendance', { record: record.toObject(), reason: 'SHIFT_COMPLETE' });
+        finished += 1;
+        continue;
+      }
+      record.outsideSince = undefined;
+      record.outsideStreak = 0;
+      record.verificationStatus = 'FLAGGED_REVIEW';
+      record.events.push(
+        newEvent('SIGNAL_LOST', record.lastLat, record.lastLng, 0,
+          'Bahar dekha gaya tha, phir location aana band ho gayi. Pakka saboot nahi, isliye HALF DAY nahi lagaya (admin check kare)')
+      );
+      await record.save();
+      broadcastAdmin('attendance', { record: record.toObject(), reason: 'EXIT_UNCONFIRMED' });
+      continue;
+    }
     const employee = await Employee.findOne({ id: record.employeeId });
     const minutes = Math.round((Date.now() - new Date(record.outsideSince).getTime()) / 60000);
     await finishDay(record, employee, record.lastLat, record.lastLng, 0, minutes);
     await record.save();
-    broadcastAdmin('attendance', { record: record.toObject(), reason: 'AUTO_EXIT' });
+    broadcastAdmin('attendance', { record: record.toObject(), reason: record.shiftCompleted ? 'SHIFT_COMPLETE' : 'AUTO_EXIT' });
+    finished += 1;
   }
-  return stale.length;
+  return finished;
 }
 
 const { holidayInfo } = require('./holidays');
+// Shift khatam hone ke baad ka kaam (har minute):
+//  1) Shift puri ho gayi aur phone ki location 15 min se band hai -> last ping ke time par CHECK-OUT (shift puri hui).
+//  2) Din ka aakhri time (policy ka autoCheckoutTime, jaise 09:00 PM) -> jo abhi bhi PRESENT hain unka auto check-out.
+// Shift ke beech phone band hua ho (last ping shift khatam hone se pehle ki) to kuch nahi badalta: admin review karta hai.
+const AUTO_CLOSE_AFTER_SHIFT_MIN = Number(process.env.AUTO_CLOSE_AFTER_SHIFT_MINUTES) || 15;
+async function closeFinishedShifts() {
+  const date = todayIST();
+  const nowMin = minutesNowIST();
+  const policy = await getPolicy();
+  const dayEnd = parseClock(policy.autoCheckoutTime);
+  const records = await AttendanceRecord.find({
+    date,
+    checkInTime: { $exists: true, $nin: [null, ''] },
+    status: { $in: ['PRESENT', 'ON_DUTY', 'ON_BREAK'] },
+    $or: [{ checkOutTime: { $exists: false } }, { checkOutTime: null }, { checkOutTime: '' }],
+  });
+  let closed = 0;
+  for (const record of records) {
+    const employee = await Employee.findOne({ id: record.employeeId });
+    if (!employee || employee.status === 'INACTIVE') continue;
+    const shift = await getShift(record.shiftId || employee.shiftId);
+    const end = shift && !shift.isOvernight ? parseClock(shift.endTime) : null;
+    const early = (shift && shift.earlyCheckoutMinutes) || 0;
+    const lastPing = record.lastPingAt ? new Date(record.lastPingAt) : null;
+    const lastPingMin = lastPing ? parseClock(istClock(lastPing)) : null;
+    const dark = !lastPing || Date.now() - lastPing.getTime() > 15 * 60000;
+    const isField = employee.workType === 'FIELD_WORK';
+    const wasThereTillEnd = end === null || (lastPingMin !== null && lastPingMin >= end - early);
+
+    let opts = null;
+    if (!isField && end !== null && dark && nowMin >= end + AUTO_CLOSE_AFTER_SHIFT_MIN && wasThereTillEnd) {
+      const t = istClock(lastPing);
+      opts = { auto: true, checkOutTime: t, note: `Shift khatam hone ke baad phone ki location band hui (last: ${t}), isliye ghar gaye maane gaye` };
+    } else if (dayEnd !== null && nowMin >= dayEnd && (isField || wasThereTillEnd)) {
+      const t = dark && lastPing ? istClock(lastPing) : policy.autoCheckoutTime;
+      opts = { auto: true, reason: 'DAY_END_AUTO', checkOutTime: t, note: `Din ka aakhri auto check-out (${policy.autoCheckoutTime})` };
+    }
+    if (!opts) continue;
+    await finishDay(record, employee, record.lastLat || 0, record.lastLng || 0, 0, 0, opts);
+    await record.save();
+    broadcastAdmin('attendance', { record: record.toObject(), reason: 'SHIFT_COMPLETE' });
+    closed += 1;
+  }
+  return closed;
+}
+
 const { WEEKLY_OFF } = require('./weeklyOff');
 function weekdayIST() {
   return new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' })).getDay();
@@ -594,6 +791,7 @@ async function sweepAllCompanies() {
   for (const c of companies) {
     await runWithTenant(c.id, async () => {
       await sweepExpiredExits().catch((err) => console.error('Geofence sweeper error:', err.message));
+      await closeFinishedShifts().catch((err) => console.error('Shift-end sweeper error:', err.message));
       await markNoShowsLate().catch((err) => console.error('Late sweeper error:', err.message));
       await markAbsentNoShows().catch((err) => console.error('Absent sweeper error:', err.message));
       await checkSignalLost().catch((err) => console.error('Signal sweeper error:', err.message));
@@ -629,4 +827,4 @@ async function markSignalLost(employeeId, note = 'Employee ne app logout ya loca
 // (sirf test ke liye) cache aur queue saaf
 function _resetForTests() { cache.clear(); queues.clear(); lastBroadcast.clear(); }
 
-module.exports = { _resetForTests, markSignalLost, processPing, processWifiPing, sweepExpiredExits, markNoShowsLate, markAbsentNoShows, checkSignalLost, sweepAllCompanies, startSweeper };
+module.exports = { _resetForTests, markSignalLost, processPing, processWifiPing, sweepExpiredExits, closeFinishedShifts, markNoShowsLate, markAbsentNoShows, checkSignalLost, sweepAllCompanies, startSweeper };

@@ -242,6 +242,10 @@ export interface MeData {
   upcomingHolidays?: HolidayItem[];
 }
 
+// Employee ka naya mazboot password banata hai (sirf admin). Password sirf isi jawab me milta hai.
+export const resetEmployeePasswordApi = (id: string) =>
+  request<{ password: string }>(`/api/employees/${id}/reset-password`, { method: 'POST' });
+
 // ---- Holidays ----
 export interface HolidayInfo {
   isHoliday: boolean;

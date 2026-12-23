@@ -36,7 +36,7 @@ export function AuthImage({ visitId, kind, label }: { visitId: string; kind: 'se
         title="Bada dekhne ke liye click karo"
       >
         {url ? (
-          <img src={url} alt={label} className="absolute inset-0 w-full h-full object-cover" />
+          <img src={url} alt={label} className="absolute inset-0 w-full h-full object-contain bg-slate-900" />
         ) : failed ? (
           <ImageOff className="w-5 h-5 text-slate-300" />
         ) : (

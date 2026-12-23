@@ -3,7 +3,9 @@
 const crypto = require('crypto');
 
 function key() {
-  const secret = process.env.MAIL_SECRET || process.env.AUTH_SECRET || 'location_app_mail_default_secret';
+  // Koi fixed default secret nahi (wo sabko pata hota). Dono me se ek .env me hona zaroori hai.
+  const secret = process.env.MAIL_SECRET || process.env.AUTH_SECRET;
+  if (!secret) throw new Error('Mail ke liye .env me MAIL_SECRET (ya AUTH_SECRET) set karo');
   return crypto.createHash('sha256').update(String(secret)).digest();
 }
 

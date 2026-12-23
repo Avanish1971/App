@@ -109,6 +109,6 @@ export function buildXLSX(sheetName: string, header: string[], rows: Cell[][]): 
 
 export async function downloadXLSX(fileName: string, sheetName: string, header: string[], rows: Cell[][]) {
   const bytes = buildXLSX(sheetName, header, rows);
-  const blob = new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const blob = new Blob([bytes as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   await saveBlobToDevice(blob, fileName);
 }

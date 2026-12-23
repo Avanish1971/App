@@ -555,6 +555,8 @@ export function MobileAppSimulator({
               >
                 {attendance.status === 'HALF_DAY'
                   ? 'Aap shift ke beech me office se bahar chale gaye, isliye aaj ka attendance HALF DAY hai. Galti ho to Regularize karo.'
+                  : attendance.shiftCompleted
+                  ? `✅ Aapki shift poori hui${shift ? ` (${shift.startTime} – ${shift.endTime})` : ''}. Check-out: ${attendance.checkOutTime || '--'} · Kaam ${Math.floor((attendance.workingMinutes || 0) / 60)}h ${String((attendance.workingMinutes || 0) % 60).padStart(2, '0')}m`
                   : `Aaj ka kaam poora. Check-out: ${attendance.checkOutTime || '--'}`}
               </div>
             ) : employee.workType === 'FIELD_WORK' ? (

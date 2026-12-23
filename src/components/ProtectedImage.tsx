@@ -35,7 +35,7 @@ export function ProtectedImage({ path, alt, className = '', label }: { path: str
         title="Bada dekhne ke liye dabao"
         className={`relative overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center ${className}`}
       >
-        {url ? <img src={url} alt={alt} className="absolute inset-0 w-full h-full object-cover" /> : failed ? <ImageOff className="w-4 h-4 text-slate-300" /> : <Loader2 className="w-4 h-4 text-slate-400 animate-spin" />}
+        {url ? <img src={url} alt={alt} className="absolute inset-0 w-full h-full object-contain bg-slate-900" /> : failed ? <ImageOff className="w-4 h-4 text-slate-300" /> : <Loader2 className="w-4 h-4 text-slate-400 animate-spin" />}
         {label && url && <span className="absolute bottom-0 inset-x-0 bg-black/55 text-white text-[9px] font-semibold py-0.5 text-center">{label}</span>}
       </button>
       {open && url && (

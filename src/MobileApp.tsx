@@ -121,6 +121,11 @@ export default function MobileApp() {
       setMe((m) => (m ? { ...m, attendance: saved } : m));
     } catch (err) {
       console.error('Failed to save attendance:', err);
+      // Server ne mana kiya (jaise office radius ke bahar / holiday): asli haal wapas lao aur karan batao
+      getMeApi()
+        .then((data) => setMe(data))
+        .catch(() => {});
+      if (err instanceof Error && err.message) window.alert(err.message);
     }
   };
 

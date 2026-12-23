@@ -69,6 +69,31 @@ function Section({ icon: Icon, title, children }: { icon: typeof Key; title: str
   );
 }
 
+// Mazboot random password (0/O, 1/l/I jaise confusing akshar nahi). Browser ke secure random se banta hai.
+function generateStrongPassword(len = 10): string {
+  const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+  const lower = 'abcdefghijkmnopqrstuvwxyz';
+  const digit = '23456789';
+  const sym = '@#$%&*!?';
+  const all = upper + lower + digit + sym;
+  const rnd = (n: number) => {
+    const buf = new Uint32Array(1);
+    const limit = Math.floor(0x100000000 / n) * n; // modulo bias se bachne ke liye
+    do {
+      crypto.getRandomValues(buf);
+    } while (buf[0] >= limit);
+    return buf[0] % n;
+  };
+  const pick = (set: string) => set[rnd(set.length)];
+  const chars = [pick(upper), pick(lower), pick(digit), pick(sym)];
+  while (chars.length < len) chars.push(pick(all));
+  for (let k = chars.length - 1; k > 0; k -= 1) {
+    const j = rnd(k + 1);
+    [chars[k], chars[j]] = [chars[j], chars[k]];
+  }
+  return chars.join('');
+}
+
 export function AddEmployeeModal({ offices, shifts, employees, onAddEmployee, onClose }: AddEmployeeModalProps) {
   useBackClose(onClose); // back dabane par ye popup band ho (app/portal nahi)
   const { code: companyCode, empPrefix } = useCompany();
@@ -116,7 +141,7 @@ export function AddEmployeeModal({ offices, shifts, employees, onAddEmployee, on
   // ---- Login ----
   const nextNo = Math.max(1000, ...employees.map((e) => parseInt(String(e.empId).replace(/\D/g, ''), 10) || 0)) + 1;
   const generatedLoginId = `${(fullName.trim().split(' ')[0] || 'staff').toLowerCase().replace(/[^a-z0-9]/g, '') || 'staff'}${nextNo}`;
-  const [password] = useState(`Pass@${Math.floor(100 + Math.random() * 900)}`);
+  const [password] = useState(generateStrongPassword); // 10 akshar: bade/chhote, number aur chinh (guess nahi hota)
   const [copied, setCopied] = useState(false);
 
   // ---- Status ----

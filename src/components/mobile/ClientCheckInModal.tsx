@@ -92,7 +92,7 @@ function PhotoBox({
       >
         {photo ? (
           <>
-            <img src={photo.previewUrl} alt={title} className="absolute inset-0 w-full h-full object-cover" />
+            <img src={photo.previewUrl} alt={title} className="absolute inset-0 w-full h-full object-contain bg-black" />
             <span className="absolute bottom-1 right-1 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded-full flex items-center gap-1">
               <RefreshCw className="w-3 h-3" /> Dobara lo
             </span>

@@ -50,6 +50,7 @@ const Shift = require('../models/Shift');
 const { ensureDefaultShifts } = require('../utils/defaultShifts');
 const { getBalance } = require('../utils/leaveBalance');
 const { todayIST } = require('../utils/time');
+const { hashPassword, generatePassword } = require('../utils/password');
 const { broadcastAdmin, sendToEmployee } = require('../utils/realtime');
 
 async function audit(action, employee, details) {
@@ -137,8 +138,12 @@ router.post('/', async (req, res) => {
       }
       body.empId = `${prefix}-${n}`;
     }
+    // Password plain text me kabhi save nahi hota: hash karke rakhte hain
+    const plainPassword = String(body.password || '');
+    if (plainPassword.length < 8) return res.status(400).json({ error: 'Password kam se kam 8 akshar ka rakho' });
+    body.password = await hashPassword(plainPassword);
     const employee = await Employee.create(body);
-    res.status(201).json(employee);
+    res.status(201).json(employee); // password (hash bhi) response me nahi jata
   } catch (err) {
     res.status(400).json({ error: err.message });
   }
@@ -382,6 +387,23 @@ router.put('/:id', async (req, res) => {
     res.json(employee);
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+// POST /api/employees/:id/reset-password -> naya mazboot password banata hai (sirf admin). Wo password sirf isi jawab me dikhta hai.
+router.post('/:id/reset-password', async (req, res) => {
+  try {
+    if (!req.auth || req.auth.role !== 'admin') {
+      return res.status(403).json({ error: 'Password reset sirf admin kar sakta hai' });
+    }
+    const employee = await Employee.findOne({ id: req.params.id });
+    if (!employee) return res.status(404).json({ error: 'Employee nahi mila' });
+    const password = generatePassword();
+    await Employee.updateOne({ id: employee.id }, { $set: { password: await hashPassword(password) } });
+    await audit('EMPLOYEE_EDIT', employee, `Login password reset kiya: ${employee.fullName} (${employee.empId})`);
+    res.json({ password });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

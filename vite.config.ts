@@ -16,6 +16,7 @@ export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss(), versionFile()],
   define: { __APP_VERSION__: JSON.stringify(buildVersion) },
-  css: { transformer: 'postcss', minify: 'esbuild' },
+  css: { transformer: 'postcss' },
+  build: { cssMinify: 'esbuild' }, // (Vite 8: css.minify nahi, build.cssMinify hota hai)
   server: { port: 3000, host: true },
 });

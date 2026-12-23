@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { getCompanyApi, companyLogoUrl, CompanyInfo } from './api';
+import { getCompanyApi, companyLogoUrl } from './api';
+import type { CompanyInfo } from '../types';
 
 let cached: CompanyInfo | null = null;
 const listeners = new Set<() => void>();
@@ -23,7 +24,7 @@ export function useCompany() {
     return () => { listeners.delete(h); };
   }, []);
 
-  const rawLogo = info?.hasLogo ? companyLogoUrl(info.code, info.updatedAt) : null;
+  const rawLogo = info?.hasLogo ? companyLogoUrl(info.code || '', info.updatedAt) : null;
 
   useEffect(() => {
     setBlobLogo(null);
@@ -39,6 +40,7 @@ export function useCompany() {
   return {
     name: info?.name || '',
     code: info?.code || '',
+    empPrefix: info?.empPrefix || 'EMP', // Employee ID ka shuruaat (jaise RAJASHI-1001)
     logoUrl: blobLogo || rawLogo,
     updatedAt: info?.updatedAt,
   };

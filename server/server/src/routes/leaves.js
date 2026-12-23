@@ -3,6 +3,7 @@ const router = express.Router();
 const LeaveRequest = require('../models/LeaveRequest');
 const Employee = require('../models/Employee');
 const { LEAVE_TYPES, LEAVE_LABELS, countLeaveDays, getBalance } = require('../utils/leaveBalance');
+const { offDaysBetween } = require('../utils/holidays');
 const { todayIST } = require('../utils/time');
 const { sendToEmployee } = require('../utils/realtime');
 
@@ -34,8 +35,8 @@ router.post('/', async (req, res) => {
     const isHalfDay = Boolean(b.isHalfDay);
     if (isHalfDay && start !== end) return res.status(400).json({ error: 'Half day sirf ek din ki leave me ho sakta hai' });
 
-    const days = countLeaveDays(start, end, isHalfDay);
-    if (days <= 0) return res.status(400).json({ error: 'Chuni hui date weekly off hai, leave ki zaroorat nahi' });
+    const days = countLeaveDays(start, end, isHalfDay, await offDaysBetween(start, end));
+    if (days <= 0) return res.status(400).json({ error: 'Chuni hui date weekly off ya holiday hai, leave ki zaroorat nahi' });
 
     const clash = await LeaveRequest.findOne({
       employeeId: employee.id,

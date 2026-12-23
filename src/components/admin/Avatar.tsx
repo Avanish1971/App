@@ -1,4 +1,5 @@
 ﻿import { useEffect, useState } from 'react';
+import { getToken } from '../../lib/auth';
 
 const COLORS = ['bg-indigo-500', 'bg-emerald-500', 'bg-cyan-600', 'bg-amber-500', 'bg-rose-500', 'bg-violet-500', 'bg-teal-600'];
 const API_BASE = (import.meta as any).env?.VITE_API_URL || 'https://jasmine-edition-panning.ngrok-free.dev';
@@ -30,7 +31,13 @@ export function Avatar({ src, name, employeeId, className = '' }: { src?: string
     }
     const fullUrl = resolvedSrc.startsWith('http') ? resolvedSrc : API_BASE + (resolvedSrc.startsWith('/') ? '' : '/') + resolvedSrc;
     let active = true;
-    fetch(fullUrl, { headers: { 'ngrok-skip-browser-warning': 'true' } })
+    // Profile photo ke liye login zaroori hai: token ke saath mangwate hain
+    const headers: Record<string, string> = { 'ngrok-skip-browser-warning': 'true' };
+    if (fullUrl.includes('/api/photos/')) {
+      const token = getToken();
+      if (token) headers.Authorization = `Bearer ${token}`;
+    }
+    fetch(fullUrl, { headers })
       .then((res) => {
         if (!res.ok) throw new Error('Photo load failed');
         return res.blob();

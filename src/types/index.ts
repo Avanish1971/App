@@ -114,7 +114,7 @@ export interface Employee {
   workType: 'IN_OFFICE' | 'FIELD_WORK';
   // Login credentials
   loginId: string;
-  password: string;
+  password?: string; // sirf naya employee banate waqt bhejte hain; server hash karke rakhta hai, wapas kabhi nahi aata
   // Financial info
   ctcAnnual: number;
   basicMonthly: number;
@@ -161,7 +161,11 @@ export interface AttendanceRecord {
   overtimeMinutes: number;
   isLate: boolean;
   isEarlyExit: boolean;
+  shiftCompleted?: boolean; // true = shift poori karke gaya (koi action nahi)
+  checkOutReason?: 'SHIFT_COMPLETE' | 'SHIFT_COMPLETE_AUTO' | 'DAY_END_AUTO' | 'EARLY_EXIT';
+  shiftMinutes?: number; // shift ke kul minute
   source: AttendanceSource;
+  manualReason?: string; // admin ne manual PRESENT lagayi to karan
   verificationStatus: 'VERIFIED' | 'FLAGGED_REVIEW' | 'PENDING' | 'REJECTED';
   flagReason?: string;
   // Geofence tracking (server bharta hai)

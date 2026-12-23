@@ -3,7 +3,7 @@ import { useAccess } from '../../lib/access';
 import { RoleAccessPanel } from './RoleAccessPanel';
 import { RecoveryPanel } from './RecoveryPanel';
 import { HolidaySettings } from './HolidaySettings';
-import { HolidayInfo, getTodayHolidayApi } from '../../lib/api';
+import { HolidayInfo, getTodayHolidayApi, resetEmployeePasswordApi } from '../../lib/api';
 import { Lock } from 'lucide-react';
 import { pushLayer, resetLayers, useBackClose } from '../../lib/backStack';
 import { Avatar } from './Avatar';
@@ -149,12 +149,30 @@ export function AdminDashboard({
   useBackClose(() => setInspectAuditEmployee(null), inspectAuditEmployee !== null);
   useEffect(() => () => resetLayers(), []);
 
+  // Employee ka naya password banana (purana password dekha nahi jata, kyunki wo hash me save hota hai)
+  const [newPw, setNewPw] = useState<{ id: string; password: string } | null>(null);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+  const resetPw = async (empId: string, name: string) => {
+    if (!window.confirm(`${name} ka naya password banayein? Purana password turant band ho jayega.`)) return;
+    setPwBusy(true);
+    setPwError(null);
+    try {
+      const r = await resetEmployeePasswordApi(empId);
+      setNewPw({ id: empId, password: r.password });
+    } catch (e) {
+      setPwError(e instanceof Error ? e.message : 'Password nahi ban paaya');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
   // Aaj holiday / weekly off hai? (roster me "HOLIDAY" dikhane ke liye)
   const [todayHoliday, setTodayHoliday] = useState<HolidayInfo | null>(null);
   useEffect(() => {
     const load = () => getTodayHolidayApi().then(setTodayHoliday).catch(() => {});
     load();
-    const t = setInterval(load, 5 * 60 * 1000);
+    const t = setInterval(load, 60 * 1000);
     return () => clearInterval(t);
   }, [activeTab]);
 
@@ -403,9 +421,25 @@ export function AdminDashboard({
                 </span>
                 <span className="text-slate-500 mx-2">|</span>
                 <span className="text-slate-500 font-medium">पासवर्ड: </span>
-                <span className="font-mono font-bold text-emerald-700 ml-1">
-                  {inspectAuditEmployee.employee.password || '—'}
-                </span>
+                {newPw && newPw.id === inspectAuditEmployee.employee.id ? (
+                  <span className="font-mono font-bold text-emerald-700 ml-1 select-all">{newPw.password}</span>
+                ) : (
+                  <span className="font-mono font-bold text-slate-400 ml-1">••••••••</span>
+                )}
+                {isOwner && inspectAuditEmployee.employee.status !== 'INACTIVE' && (
+                  <button
+                    type="button"
+                    disabled={pwBusy}
+                    onClick={() => resetPw(inspectAuditEmployee.employee.id, inspectAuditEmployee.employee.fullName)}
+                    className="ml-2 text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-200 px-2 py-0.5 rounded hover:bg-indigo-100 disabled:opacity-60"
+                  >
+                    {pwBusy ? '…' : 'नया पासवर्ड बनाओ'}
+                  </button>
+                )}
+                {newPw && newPw.id === inspectAuditEmployee.employee.id && (
+                  <div className="text-[10px] text-amber-700 mt-1">Ye password sirf abhi dikhega. Employee ko de do.</div>
+                )}
+                {pwError && <div className="text-[10px] text-rose-600 mt-1">{pwError}</div>}
               </div>
               {inspectAuditEmployee.employee.status === 'INACTIVE' ? (
                 <span className="text-[10px] text-rose-600 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded font-bold">

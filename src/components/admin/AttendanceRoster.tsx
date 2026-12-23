@@ -378,6 +378,26 @@ export function AttendanceRoster({
                           )}
                         </div>
 
+                        {/* Check-out: shift poori hui ya beech me gaya */}
+                        {record?.checkOutTime && record.shiftCompleted && (
+                          <div
+                            className="text-[10px] text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200 flex items-center gap-1"
+                            title={record.checkOutReason === 'SHIFT_COMPLETE_AUTO' ? 'Shift ke baad phone ki location band thi: last location ke time par check-out maana gaya' : record.checkOutReason === 'DAY_END_AUTO' ? 'Din ke aakhri time par auto check-out' : 'Shift poori karke office se nikle'}
+                          >
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            <span className="font-bold">SHIFT POORI</span>
+                            <span className="font-mono">· nikle {record.checkOutTime}</span>
+                            {record.checkOutReason === 'SHIFT_COMPLETE_AUTO' && <span className="opacity-70">(auto)</span>}
+                          </div>
+                        )}
+                        {record?.checkOutTime && !record.shiftCompleted && record.isEarlyExit && (
+                          <div className="text-[10px] text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 flex items-center gap-1" title="Shift khatam hone se pehle office se chale gaye">
+                            <AlertTriangle className="w-3 h-3 shrink-0" />
+                            <span className="font-bold">SHIFT ADHURI</span>
+                            <span className="font-mono">· gaye {record.checkOutTime}</span>
+                          </div>
+                        )}
+
                         {/* If field work employee checked in at client site */}
                         {hasClientVisit && (
                           <div className="text-[10px] text-cyan-700 bg-cyan-50 p-1 rounded border border-cyan-200 flex items-center gap-1">

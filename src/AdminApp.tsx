@@ -446,6 +446,13 @@ export default function AdminApp() {
         title: `${name} client visit par: ${v ? v.clientName : ''}`,
         detail: v ? `${v.clientLocation} · Field Visits me photos dekho` : undefined,
       });
+    } else if (data.reason === 'SHIFT_COMPLETE' && rec.shiftCompleted) {
+      const wm = rec.workingMinutes || 0;
+      pushToast({
+        kind: 'present',
+        title: `${name} ki shift poori hui: ghar ja raha hai`,
+        detail: `Check-out ${rec.checkOutTime || ''} · Kaam ${Math.floor(wm / 60)}h ${String(wm % 60).padStart(2, '0')}m. Koi action nahi.`,
+      });
     } else if (data.reason === 'LATE_MARK') {
       pushToast({ kind: 'late', title: `${name} abhi tak office nahi aaya`, detail: 'Shift time nikal gaya: LATE mark ho gaya' });
     } else if (rec.status === 'PRESENT' && prev?.status !== 'PRESENT') {

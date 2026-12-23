@@ -38,7 +38,39 @@ const { migrate } = require('./utils/migrate');
 const app = express();
 app.use('/ota', express.static(path.join(__dirname, '../../../dist/ota')));
 
-app.use(cors({ origin: true, credentials: true }));
+// ---- Security headers (helmet jaisa, bina extra package ke) ----
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
+    res.setHeader('Strict-Transport-Security', 'max-age=15552000; includeSubDomains');
+  }
+  next();
+});
+
+// ---- CORS: sirf apni site / app se ----
+// .env CLIENT_ORIGIN me apni site likho (comma se kai: https://a.com,https://b.com). '*' likha ho to sab ko ijazat (sirf purani setting).
+// Hamesha allowed: localhost (dev), phone app (capacitor/ionic), aur bina Origin wali request (server-to-server, same-site).
+const ALLOWED_ORIGINS = String(process.env.CLIENT_ORIGIN || '')
+  .split(',')
+  .map((s) => s.trim().replace(/\/$/, ''))
+  .filter(Boolean);
+const ALLOW_ALL_ORIGINS = ALLOWED_ORIGINS.includes('*');
+if (ALLOW_ALL_ORIGINS) {
+  console.warn('⚠️  CLIENT_ORIGIN=* hai: koi bhi website API se baat kar sakti hai. .env me apni site ka link likho (jaise https://rajarshishahugramin.in).');
+}
+const ALWAYS_OK = /^(https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?|capacitor:\/\/localhost|ionic:\/\/localhost)$/i;
+app.use(cors({
+  origin(origin, cb) {
+    if (!origin || ALLOW_ALL_ORIGINS || ALWAYS_OK.test(origin) || ALLOWED_ORIGINS.includes(origin)) return cb(null, true);
+    return cb(null, false); // CORS header nahi lagta, browser jawab padhne nahi deta
+  },
+  credentials: true,
+}));
 const DOC_ROUTE = /^\/api\/(employees\/[^/]+\/(documents|salary-slips|photo)|me\/(client-visits|expenses|recoveries)|company|mail|auth\/register)/;
 const smallJson = express.json();
 app.use((req, res, next) => (DOC_ROUTE.test(req.path) ? next() : smallJson(req, res, next)));
@@ -51,7 +83,7 @@ const can = (...modules) => guard({ read: modules, write: modules });
 const canView = (...read) => (...write) => guard({ read, write });
 app.use('/api/auth', authRouter);
 app.use('/api/slip-download', slipDownloadRouter);
-app.use('/api/photos', photosRouter);
+app.use('/api/photos', photosRouter); // login zaroori (photos.js me check hota hai)
 app.use('/api/company', companyRouter);
 app.use('/api/events', eventsRouter);
 app.use('/api/me/client-visits', requireRole('employee'), express.json({ limit: '6mb' }));

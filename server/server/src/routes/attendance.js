@@ -122,10 +122,70 @@ router.get('/:employeeId', async (req, res) => {
 router.put('/:employeeId/today', async (req, res) => {
   try {
     const date = todayIST();
+    const employeeId = req.params.employeeId;
+
+    // ===== EMPLOYEE khud (mobile app) =====
+    // Employee ki bheji body par bharosa nahi: wo sirf (1) check-in ki maang aur (2) break shuru / khatam kar sakta hai.
+    // Check-in ka faisla server khud karta hai (office radius, shift time, holiday sab check hota hai), status / time / late
+    // jaisi cheezein employee nahi badal sakta.
+    if (req.auth && req.auth.role === 'employee') {
+      const b = req.body || {};
+      const prev = await AttendanceRecord.findOne({ employeeId, date });
+      const checkedIn = Boolean(prev && prev.checkInTime);
+
+      if (!checkedIn && b.status === 'PRESENT') {
+        const lat = Number(b.checkInLat);
+        const lng = Number(b.checkInLng);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+          return res.status(400).json({ error: 'Location nahi mili. Phone ki Location (GPS) ON karo.' });
+        }
+        const r = await processPing(employeeId, { latitude: lat, longitude: lng, accuracy: Number(b.checkInAccuracy) || 0 });
+        if (r && r.record && r.record.checkInTime) return res.json(r.record);
+        let msg = 'Abhi check-in nahi ho paaya. Thodi der baad try karo.';
+        if (r && r.reason === 'HOLIDAY') msg = `Aaj ${(r.holiday && r.holiday.name) || 'holiday'} hai. Holiday par attendance nahi lagti.`;
+        else if (r && r.ignored === 'BEFORE_SHIFT') msg = 'Aapki shift abhi shuru nahi hui. Shift ke time par check-in hoga.';
+        else if (r && r.ignored === 'AFTER_HOURS') msg = 'Aapki shift khatam ho chuki hai, ab check-in nahi hota. Galti ho to Regularize karo.';
+        else if (r && r.ignored === 'LOW_ACCURACY') msg = 'GPS ki location saaf nahi hai. Khuli jagah aakar phir try karo.';
+        else if (r && r.inside === false) msg = 'Aap office ke radius ke bahar ho. Office me aate hi attendance apne aap lag jayegi.';
+        return res.status(409).json({ error: msg, record: r && r.record ? r.record : undefined });
+      }
+
+      if (!prev) {
+        // Abhi koi record nahi aur check-in ki maang bhi nahi: kuch nahi badalta
+        return res.status(409).json({ error: 'Aaj ka attendance record abhi nahi bana. Office ke radius me aate hi ban jayega.' });
+      }
+
+      // Break: PRESENT / ON_DUTY -> ON_BREAK, aur ON_BREAK -> PRESENT. Aur kuch nahi.
+      if (checkedIn && !prev.checkOutTime) {
+        if (b.status === 'ON_BREAK' && ['PRESENT', 'ON_DUTY'].includes(prev.status)) prev.status = 'ON_BREAK';
+        else if (b.status === 'PRESENT' && prev.status === 'ON_BREAK') prev.status = 'PRESENT';
+      }
+      // Naye events sirf break ke, aur sirf wo jo server ke paas pehle se nahi hain (id se pehchan)
+      const known = new Set((prev.events || []).map((e) => e.id));
+      const ALLOWED = ['BREAK_START', 'BREAK_END'];
+      const add = (Array.isArray(b.events) ? b.events : [])
+        .filter((e) => e && typeof e === 'object' && ALLOWED.includes(e.eventType) && e.id && !known.has(e.id))
+        .slice(0, 10)
+        .map((e) => ({
+          id: String(e.id).slice(0, 60),
+          timestamp: String(e.timestamp || nowTimeIST()).slice(0, 20),
+          eventType: e.eventType,
+          latitude: Number.isFinite(Number(e.latitude)) ? Number(e.latitude) : undefined,
+          longitude: Number.isFinite(Number(e.longitude)) ? Number(e.longitude) : undefined,
+          accuracy: Number.isFinite(Number(e.accuracy)) ? Number(e.accuracy) : undefined,
+          note: String(e.note || '').slice(0, 200),
+        }));
+      if (add.length) prev.events.push(...add);
+      await prev.save();
+      broadcastAdmin('attendance', { record: prev.toObject() });
+      return res.json(prev);
+    }
+
+    // ===== Admin / staff =====
     // Holiday / weekly off par attendance nahi lagti (jo pehle se check-in hai uska break/checkout chalta rahega)
     const hol = await holidayInfo(date);
     if (hol.isHoliday) {
-      const already = await AttendanceRecord.findOne({ employeeId: req.params.employeeId, date }, 'checkInTime').lean();
+      const already = await AttendanceRecord.findOne({ employeeId, date }, 'checkInTime').lean();
       if (!(already && already.checkInTime)) {
         return res.status(409).json({ error: `Aaj ${hol.name} hai. Holiday par attendance nahi lagti.`, holiday: hol });
       }
@@ -171,7 +231,9 @@ router.post('/:employeeId/signal-lost', async (req, res) => {
 
 router.post('/:employeeId/location-ping', async (req, res) => {
   try {
-    res.json(await processPing(req.params.employeeId, req.body));
+    // Phone ki body me clientIp ho to hata do (employee "office Wi-Fi par hu" ka jhootha daava na kar sake)
+    const { clientIp, ...ping } = req.body || {};
+    res.json(await processPing(req.params.employeeId, ping));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
   }

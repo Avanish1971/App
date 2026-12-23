@@ -46,12 +46,22 @@ const AttendanceRecordSchema = new mongoose.Schema({
   overtimeMinutes: { type: Number, default: 0 },
   isLate: { type: Boolean, default: false },
   isEarlyExit: { type: Boolean, default: false },
+  // Din kaise band hua: shift puri hui ya shift se pehle gaye (admin ko dikhane ke liye)
+  shiftCompleted: { type: Boolean, default: false },
+  checkOutReason: { type: String, enum: ['SHIFT_COMPLETE', 'SHIFT_COMPLETE_AUTO', 'DAY_END_AUTO', 'EARLY_EXIT'] },
+  shiftMinutes: { type: Number, default: 0 }, // shift ke kul minute (end - start)
   source: { type: String, enum: ['AUTO_GEOFENCE', 'MANUAL', 'ADMIN'], default: 'MANUAL' },
-  verificationStatus: { type: String, enum: ['VERIFIED', 'PENDING'], default: 'PENDING' },
+  verificationStatus: { type: String, enum: ['VERIFIED', 'PENDING', 'FLAGGED_REVIEW', 'REJECTED'], default: 'PENDING' },
   manualReason: String, // admin ne manual PRESENT lagayi to karan
   markedBy: String, // manual attendance kisne lagayi
   // Geofence tracking (server khud bharta hai)
   outsideSince: Date,
+  outsideAnchorLat: Number, // "bahar" ki pehli saaf reading (agle readings isse mila kar dekhte hain: sthir hai ya GPS idhar-udhar ho raha hai)
+  outsideAnchorLng: Number,
+  exitNoticeAt: Date, // "office se bahar" ka event aakhri baar kab likha (baar-baar na likhe)
+  lastGoodAt: Date, // aakhri bharose layak (accuracy theek) location kab aayi
+  glitchStreak: { type: Number, default: 0 }, // lagatar kitni location "achanak bahut door kood gayi" mani gayi
+  outsideStreak: { type: Number, default: 0 }, // lagatar kitni ping office ke bahar aayi (GPS ke ek-do jhatke ignore karne ke liye)
   lastPingAt: Date,
   // Office se bahar jaana-aana: kab gaya, kab wapas aaya, kitne minute bahar raha
   outings: [{

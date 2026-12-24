@@ -3,7 +3,7 @@ import { useAccess } from '../../lib/access';
 import { RoleAccessPanel } from './RoleAccessPanel';
 import { RecoveryPanel } from './RecoveryPanel';
 import { HolidaySettings } from './HolidaySettings';
-import { HolidayInfo, getTodayHolidayApi, resetEmployeePasswordApi } from '../../lib/api';
+import { HolidayInfo, getTodayHolidayApi, resetEmployeePasswordApi, getEmployeePasswordApi } from '../../lib/api';
 import { Lock } from 'lucide-react';
 import { pushLayer, resetLayers, useBackClose } from '../../lib/backStack';
 import { Avatar } from './Avatar';
@@ -150,7 +150,7 @@ export function AdminDashboard({
   useEffect(() => () => resetLayers(), []);
 
   // Employee ka naya password banana (purana password dekha nahi jata, kyunki wo hash me save hota hai)
-  const [newPw, setNewPw] = useState<{ id: string; password: string } | null>(null);
+  const [newPw, setNewPw] = useState<{ id: string; password: string; fresh: boolean } | null>(null);
   const [pwBusy, setPwBusy] = useState(false);
   const [pwError, setPwError] = useState<string | null>(null);
   const resetPw = async (empId: string, name: string) => {
@@ -159,9 +159,24 @@ export function AdminDashboard({
     setPwError(null);
     try {
       const r = await resetEmployeePasswordApi(empId);
-      setNewPw({ id: empId, password: r.password });
+      setNewPw({ id: empId, password: r.password, fresh: true });
     } catch (e) {
       setPwError(e instanceof Error ? e.message : 'Password nahi ban paaya');
+    } finally {
+      setPwBusy(false);
+    }
+  };
+
+  // Admin "दिखाओ" dabaye: password dikhao (30 second baad apne aap chhup jata hai)
+  const showPw = async (empId: string) => {
+    setPwBusy(true);
+    setPwError(null);
+    try {
+      const r = await getEmployeePasswordApi(empId);
+      setNewPw({ id: empId, password: r.password, fresh: false });
+      setTimeout(() => setNewPw((cur) => (cur && cur.id === empId && !cur.fresh ? null : cur)), 30000);
+    } catch (e) {
+      setPwError(e instanceof Error ? e.message : 'Password nahi dikha paaya');
     } finally {
       setPwBusy(false);
     }
@@ -426,6 +441,29 @@ export function AdminDashboard({
                 ) : (
                   <span className="font-mono font-bold text-slate-400 ml-1">••••••••</span>
                 )}
+                {isOwner && (
+                  <button
+                    type="button"
+                    disabled={pwBusy}
+                    onClick={() =>
+                      newPw && newPw.id === inspectAuditEmployee.employee.id
+                        ? setNewPw(null)
+                        : showPw(inspectAuditEmployee.employee.id)
+                    }
+                    className="ml-2 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded hover:bg-emerald-100 disabled:opacity-60"
+                  >
+                    {newPw && newPw.id === inspectAuditEmployee.employee.id ? '🙈 छुपाओ' : '👁 दिखाओ'}
+                  </button>
+                )}
+                {isOwner && newPw && newPw.id === inspectAuditEmployee.employee.id && (
+                  <button
+                    type="button"
+                    onClick={() => navigator.clipboard?.writeText(newPw.password).catch(() => {})}
+                    className="ml-1 text-[10px] font-bold text-slate-700 bg-slate-100 border border-slate-300 px-2 py-0.5 rounded hover:bg-slate-200"
+                  >
+                    📋 कॉपी
+                  </button>
+                )}
                 {isOwner && inspectAuditEmployee.employee.status !== 'INACTIVE' && (
                   <button
                     type="button"
@@ -437,7 +475,9 @@ export function AdminDashboard({
                   </button>
                 )}
                 {newPw && newPw.id === inspectAuditEmployee.employee.id && (
-                  <div className="text-[10px] text-amber-700 mt-1">Ye password sirf abhi dikhega. Employee ko de do.</div>
+                  <div className="text-[10px] text-amber-700 mt-1">
+                    {newPw.fresh ? 'Naya password ban gaya. Employee ko de do.' : 'Ye 30 second me apne aap chhup jayega.'}
+                  </div>
                 )}
                 {pwError && <div className="text-[10px] text-rose-600 mt-1">{pwError}</div>}
               </div>

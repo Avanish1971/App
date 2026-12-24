@@ -149,7 +149,7 @@ export default function MobileApp() {
 
   // Admin ne leave approve/reject ki ya branch transfer kiya: apna data turant naya le lo
   useLiveEvents('employee', authed && !!me, (event) => {
-    if (event === 'leave-updated' || event === 'profile-updated' || event === 'holiday-updated') {
+    if (event === 'leave-updated' || event === 'profile-updated' || event === 'holiday-updated' || event === 'exit-warning') {
       getMeApi()
         .then((data) => setMe(data))
         .catch(() => {});
@@ -265,6 +265,7 @@ export default function MobileApp() {
         leaveBalance={me.leaveBalance || null}
         holiday={me.holiday || null}
         shift={me.shift || null}
+        exitPolicy={me.exitPolicy || null}
         upcomingHolidays={me.upcomingHolidays || []}
         onUpdateAttendance={handleUpdateAttendance}
         onApplyLeave={handleApplyLeave}

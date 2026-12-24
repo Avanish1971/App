@@ -3,6 +3,7 @@
 const Company = require('../models/Company');
 const { runUnscoped } = require('./tenant');
 const { hashPassword, verifyPassword, isHashed } = require('./password');
+const { seal } = require('./passwordVault');
 
 const TENANT_MODELS = [
   require('../models/Employee'),
@@ -93,7 +94,8 @@ async function migrate() {
       let n = 0;
       for (const row of plain) {
         if (!row.password || isHashed(row.password)) continue; // pehle se hash hua hai to dobara nahi
-        await Employee.collection.updateOne({ _id: row._id }, { $set: { password: await hashPassword(row.password) } });
+        // Plain password ki encrypted copy bhi rakho, taaki admin ise baad me dekh sake
+        await Employee.collection.updateOne({ _id: row._id }, { $set: { password: await hashPassword(row.password), passwordEnc: seal(row.password) } });
         n += 1;
       }
       if (n) console.log(`🔐 ${n} employee ke purane password hash kiye`);

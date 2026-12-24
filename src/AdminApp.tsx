@@ -431,7 +431,25 @@ export default function AdminApp() {
       );
     }
 
-    if (data.reason === 'SIGNAL_LOST') {
+    if (data.reason === 'EXIT_WARNING') {
+      pushToast({
+        kind: 'absent',
+        title: `${name} ${rec.outsideSince ? Math.max(1, Math.round((Date.now() - new Date(rec.outsideSince).getTime()) / 60000)) : ''} min se office radius ke bahar hai`,
+        detail: 'Roster me "📞 Call karo" ka button aa gaya hai. Wapas nahi aaye to HALF DAY lagega.',
+      });
+      try {
+        const AC = (window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext });
+        const ctx = new (AC.AudioContext || AC.webkitAudioContext!)();
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.connect(g);
+        g.connect(ctx.destination);
+        o.frequency.value = 880;
+        g.gain.value = 0.15;
+        o.start();
+        setTimeout(() => { o.stop(); ctx.close(); }, 450);
+      } catch { /* sound band ho to chalta hai */ }
+    } else if (data.reason === 'SIGNAL_LOST') {
       pushToast({
         kind: 'absent',
         title: `${name} ki location nahi aa rahi`,

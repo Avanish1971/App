@@ -18,7 +18,8 @@ const EmployeeSchema = new mongoose.Schema({
   employmentType: String,
   workType: { type: String, enum: ['IN_OFFICE', 'FIELD_WORK'], default: 'IN_OFFICE' },
   loginId: { type: String, unique: true, sparse: true },
-  password: { type: String, select: false }, // hash (scrypt). Kisi query / response me khud se nahi aata
+  password: { type: String, select: false }, // hash (scrypt). Login isi se hota hai. Kisi query / response me khud se nahi aata
+  passwordEnc: { type: String, select: false }, // encrypted copy: sirf admin "दिखाओ" dabaye tab khulti hai (utils/passwordVault.js)
   ctcAnnual: Number,
   basicMonthly: Number,
   hraMonthly: Number,
@@ -65,8 +66,8 @@ const EmployeeSchema = new mongoose.Schema({
   timestamps: true,
   versionKey: false,
   // Password (hash bhi) kisi JSON response me kabhi na jaye
-  toJSON: { transform: (doc, ret) => { delete ret.password; return ret; } },
-  toObject: { transform: (doc, ret) => { delete ret.password; return ret; } },
+  toJSON: { transform: (doc, ret) => { delete ret.password; delete ret.passwordEnc; return ret; } },
+  toObject: { transform: (doc, ret) => { delete ret.password; delete ret.passwordEnc; return ret; } },
 });
 
 EmployeeSchema.plugin(require('../utils/tenant').tenantPlugin);

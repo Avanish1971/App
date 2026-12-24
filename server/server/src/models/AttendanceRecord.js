@@ -58,6 +58,10 @@ const AttendanceRecordSchema = new mongoose.Schema({
   outsideSince: Date,
   outsideAnchorLat: Number, // "bahar" ki pehli saaf reading (agle readings isse mila kar dekhte hain: sthir hai ya GPS idhar-udhar ho raha hai)
   outsideAnchorLng: Number,
+  exitWarnedAt: Date, // chetavani ("bahar ho, wapas aao") kab gayi
+  lastCallAt: Date, // admin ne last call kab kiya
+  lastCallBy: String,
+  callCount: { type: Number, default: 0 },
   exitNoticeAt: Date, // "office se bahar" ka event aakhri baar kab likha (baar-baar na likhe)
   lastGoodAt: Date, // aakhri bharose layak (accuracy theek) location kab aayi
   glitchStreak: { type: Number, default: 0 }, // lagatar kitni location "achanak bahut door kood gayi" mani gayi

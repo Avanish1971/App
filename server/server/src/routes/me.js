@@ -12,6 +12,7 @@ const { forEmployee } = require('./messages');
 const { todayIST, nowTimeIST, minutesNowIST, parseClock } = require('../utils/time');
 const { getBalance } = require('../utils/leaveBalance');
 const { holidayInfo } = require('../utils/holidays');
+const AttendancePolicy = require('../models/AttendancePolicy');
 const Holiday = require('../models/Holiday');
 const { sign } = require('../utils/token');
 const { broadcastAdmin } = require('../utils/realtime');
@@ -46,7 +47,11 @@ router.get('/', async (req, res) => {
       holidayInfo(today).catch(() => ({ isHoliday: false, date: today })),
       Holiday.find({ date: { $gt: today } }).sort({ date: 1 }).limit(5).lean().catch(() => []),
     ]);
-    res.json({ employee: emp, office: office || null, shift: shift || null, attendance: attendance || null, leaves, leaveBalance, holiday, upcomingHolidays: upcomingHolidays.map((h) => ({ id: h.id, date: h.date, name: h.name })) });
+    const pol = await AttendancePolicy.findOne({ id: 'policy_global' }).lean().catch(() => null);
+    const warnMin = pol && typeof pol.exitWarnMinutes === 'number' ? Math.max(1, pol.exitWarnMinutes) : 15;
+    const graceMin = pol && typeof pol.exitGracePeriodMinutes === 'number' ? pol.exitGracePeriodMinutes : 10;
+    const exitPolicy = { warnMinutes: warnMin, halfDayMinutes: Math.max(graceMin, warnMin + 5) };
+    res.json({ exitPolicy, employee: emp, office: office || null, shift: shift || null, attendance: attendance || null, leaves, leaveBalance, holiday, upcomingHolidays: upcomingHolidays.map((h) => ({ id: h.id, date: h.date, name: h.name })) });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

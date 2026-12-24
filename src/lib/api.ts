@@ -239,12 +239,20 @@ export interface MeData {
   leaves: LeaveRequest[];
   leaveBalance?: LeaveBalance;
   holiday?: HolidayInfo; // aaj holiday / weekly off hai?
+  exitPolicy?: { warnMinutes: number; halfDayMinutes: number }; // bahar rehne par chetavani / half day kitne min baad
   upcomingHolidays?: HolidayItem[];
 }
+
+// Admin "दिखाओ" dabaye to employee ka login password dikhata hai (sirf admin; har baar audit me likha jata hai)
+export const getEmployeePasswordApi = (id: string) => request<{ password: string }>(`/api/employees/${id}/password`);
 
 // Employee ka naya mazboot password banata hai (sirf admin). Password sirf isi jawab me milta hai.
 export const resetEmployeePasswordApi = (id: string) =>
   request<{ password: string }>(`/api/employees/${id}/reset-password`, { method: 'POST' });
+
+// Admin ne bahar wale employee ko call kiya: portal par "Call kiya" dikhane ke liye record karta hai
+export const logCallApi = (employeeId: string) =>
+  request<AttendanceRecord>(`/api/attendance/${employeeId}/call-log`, { method: 'POST' });
 
 // ---- Holidays ----
 export interface HolidayInfo {

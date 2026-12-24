@@ -51,6 +51,7 @@ const { ensureDefaultShifts } = require('../utils/defaultShifts');
 const { getBalance } = require('../utils/leaveBalance');
 const { todayIST } = require('../utils/time');
 const { hashPassword, generatePassword } = require('../utils/password');
+const { seal, open: openVault } = require('../utils/passwordVault');
 const { broadcastAdmin, sendToEmployee } = require('../utils/realtime');
 
 async function audit(action, employee, details) {
@@ -124,6 +125,7 @@ router.post('/', async (req, res) => {
   try {
     await ensureDefaultShifts(); // First / Second shift company me pakki ho
     const body = { ...req.body };
+    delete body.passwordEnc; // client ye field nahi bhej sakta
     // Employee ID hamesha company ke short name se banti hai (jaise MYCO-1001).
     // Client se galat / undefined / purana prefix aaye to bhi yahan sahi ho jati hai.
     const company = await Company.findOne({ id: req.auth.companyId }, 'empPrefix');
@@ -142,6 +144,7 @@ router.post('/', async (req, res) => {
     const plainPassword = String(body.password || '');
     if (plainPassword.length < 8) return res.status(400).json({ error: 'Password kam se kam 8 akshar ka rakho' });
     body.password = await hashPassword(plainPassword);
+    body.passwordEnc = seal(plainPassword); // admin ko dikhane ke liye encrypted copy
     const employee = await Employee.create(body);
     res.status(201).json(employee); // password (hash bhi) response me nahi jata
   } catch (err) {
@@ -390,6 +393,31 @@ router.put('/:id', async (req, res) => {
   }
 });
 
+// GET /api/employees/:id/password -> admin "दिखाओ" dabaye to employee ka login password dikhata hai (sirf admin, har baar audit me likha jata hai)
+router.get('/:id/password', async (req, res) => {
+  try {
+    if (!req.auth || req.auth.role !== 'admin') {
+      return res.status(403).json({ error: 'Password sirf admin dekh sakta hai' });
+    }
+    const employee = await Employee.findOne({ id: req.params.id }).select('+passwordEnc');
+    if (!employee) return res.status(404).json({ error: 'Employee nahi mila' });
+    if (!employee.passwordEnc) {
+      return res.status(404).json({ error: 'Is employee ka purana password dikhaya nahi ja sakta. "नया पासवर्ड बनाओ" dabao.', code: 'NO_COPY' });
+    }
+    let password;
+    try {
+      password = openVault(employee.passwordEnc);
+    } catch {
+      return res.status(404).json({ error: 'Password khul nahi paaya (secret badal gaya ho sakta hai). "नया पासवर्ड बनाओ" dabao.', code: 'NO_COPY' });
+    }
+    await audit('EMPLOYEE_EDIT', employee, `Admin ne login password dekha: ${employee.fullName} (${employee.empId})`);
+    res.set('Cache-Control', 'no-store');
+    res.json({ password });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/employees/:id/reset-password -> naya mazboot password banata hai (sirf admin). Wo password sirf isi jawab me dikhta hai.
 router.post('/:id/reset-password', async (req, res) => {
   try {
@@ -399,7 +427,7 @@ router.post('/:id/reset-password', async (req, res) => {
     const employee = await Employee.findOne({ id: req.params.id });
     if (!employee) return res.status(404).json({ error: 'Employee nahi mila' });
     const password = generatePassword();
-    await Employee.updateOne({ id: employee.id }, { $set: { password: await hashPassword(password) } });
+    await Employee.updateOne({ id: employee.id }, { $set: { password: await hashPassword(password), passwordEnc: seal(password) } });
     await audit('EMPLOYEE_EDIT', employee, `Login password reset kiya: ${employee.fullName} (${employee.empId})`);
     res.json({ password });
   } catch (err) {

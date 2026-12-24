@@ -112,20 +112,39 @@ export function ShiftPolicySettings({ policy, shifts, onSavePolicy }: ShiftPolic
 
           <div className="space-y-1.5">
             <div className="flex justify-between font-medium text-slate-700">
-              <label>Exit Grace Window (Prevents False Absences)</label>
-              <span className="font-mono text-cyan-600">{formData.exitGracePeriodMinutes} minutes</span>
+              <label>Office se bahar: Chetavani (phone par alarm + admin call)</label>
+              <span className="font-mono text-amber-600">{formData.exitWarnMinutes ?? 15} minutes</span>
             </div>
             <input
               type="range"
               min="5"
               max="30"
               step="5"
-              value={formData.exitGracePeriodMinutes}
-              onChange={(e) => setFormData({ ...formData, exitGracePeriodMinutes: Number(e.target.value) })}
-              className="w-full accent-cyan-500 cursor-pointer"
+              value={formData.exitWarnMinutes ?? 15}
+              onChange={(e) => setFormData({ ...formData, exitWarnMinutes: Number(e.target.value) })}
+              className="w-full accent-amber-500 cursor-pointer"
             />
             <p className="text-[10px] text-slate-500">
-              When an employee leaves the geofence, system waits this buffer period before finalizing checkout.
+              Office staff itne minute office radius se bahar rahe to usko "wapas aao" ki chetavani jati hai aur portal par Call karo ka button aata hai.
+            </p>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex justify-between font-medium text-slate-700">
+              <label>Half Day: bahar rehne par itne minute baad</label>
+              <span className="font-mono text-rose-600">{Math.max(formData.exitGracePeriodMinutes, (formData.exitWarnMinutes ?? 15) + 5)} minutes</span>
+            </div>
+            <input
+              type="range"
+              min="10"
+              max="60"
+              step="5"
+              value={formData.exitGracePeriodMinutes}
+              onChange={(e) => setFormData({ ...formData, exitGracePeriodMinutes: Number(e.target.value) })}
+              className="w-full accent-rose-500 cursor-pointer"
+            />
+            <p className="text-[10px] text-slate-500">
+              Chetavani ke baad bhi itne minute tak bahar rahe to shift ke beech me HALF DAY lagta hai (chetavani se kam se kam 5 min baad). Ye time employee ke "bahar" pakke hone se ginna shuru hota hai.
             </p>
           </div>
 

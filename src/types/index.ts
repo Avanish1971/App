@@ -169,7 +169,11 @@ export interface AttendanceRecord {
   verificationStatus: 'VERIFIED' | 'FLAGGED_REVIEW' | 'PENDING' | 'REJECTED';
   flagReason?: string;
   // Geofence tracking (server bharta hai)
-  outsideSince?: string;
+  outsideSince?: string; // office radius se bahar jab se (office staff)
+  exitWarnedAt?: string; // "wapas aao" chetavani kab gayi
+  lastCallAt?: string; // admin ne last call kab kiya
+  lastCallBy?: string;
+  callCount?: number;
   lastPingAt?: string;
   lastLat?: number;
   lastLng?: number;
@@ -376,7 +380,8 @@ export interface AuditLogEntry {
 export interface AttendancePolicy {
   geofenceRadiusMeters: number;
   gpsAccuracyMaxMeters: number;
-  exitGracePeriodMinutes: number;
+  exitGracePeriodMinutes: number; // bahar rehne par HALF DAY itne min baad (chetavani se kam se kam 5 min baad)
+  exitWarnMinutes?: number; // bahar rehne par chetavani (phone par alarm + admin call) itne min baad
   gracePeriodForLateMinutes: number;
   lateMarkThresholdMinutes: number;
   halfDayThresholdHours: number;

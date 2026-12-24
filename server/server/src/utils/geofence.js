@@ -10,7 +10,7 @@ const AttendancePolicy = require('../models/AttendancePolicy');
 const { distanceMeters } = require('./geo');
 const { todayIST, nowTimeIST, minutesNowIST, parseClock, EARLY_CHECKIN_MINUTES } = require('./time');
 const LeaveRequest = require('../models/LeaveRequest');
-const { broadcastAdmin } = require('./realtime');
+const { broadcastAdmin, sendToEmployee } = require('./realtime');
 const { runWithTenant, currentTenantId } = require('./tenant');
 const Company = require('../models/Company');
 
@@ -28,6 +28,7 @@ const EXIT_MARGIN_METERS = process.env.EXIT_MARGIN_METERS !== undefined && proce
 const GPS_JUMP_MIN_METERS = Number(process.env.GPS_JUMP_MIN_METERS) || 120;
 const GPS_MAX_SPEED_MPS = Number(process.env.GPS_MAX_SPEED_MPS) || 15;
 const GPS_MAX_GLITCHES = 3;
+const MANUAL_CHECKIN_EXTRA_METERS = Number(process.env.MANUAL_CHECKIN_EXTRA_METERS) || 100;
 // "Bahar" ki readings tabhi gini jati hain jab ek hi jagah tik rahi hon (ya office se aur door ja rahi hon).
 // Idhar-udhar uchhalti readings (GPS drift) ka countdown dobara shuru hota hai.
 const EXIT_CLUSTER_METERS = Number(process.env.EXIT_CLUSTER_METERS) || 150;
@@ -93,15 +94,35 @@ function shouldBroadcast(employeeId, rec, result) {
   return false;
 }
 
+// Chetavani (warn) pehle, half day uske baad: half day kabhi chetavani se 5 min se pehle nahi lagta.
+function withExitMinutes(p) {
+  const warn = Math.max(1, p.exitWarnMinutes);
+  return { ...p, exitWarnMinutes: warn, halfDayAfterMinutes: Math.max(p.exitGracePeriodMinutes, warn + 5) };
+}
+
 async function getPolicy() {
   return cached('policy', 'global', async () => {
     const p = await AttendancePolicy.findOne({ id: 'policy_global' }).lean();
     return {
       gpsAccuracyMaxMeters: (p && p.gpsAccuracyMaxMeters) || 50,
       exitGracePeriodMinutes: p && typeof p.exitGracePeriodMinutes === 'number' ? p.exitGracePeriodMinutes : 10,
+      exitWarnMinutes: p && typeof p.exitWarnMinutes === 'number' ? p.exitWarnMinutes : 15,
       autoCheckoutTime: (p && p.autoCheckoutTime) || '09:00 PM', // din ka aakhri auto check-out
     };
-  });
+  }).then(withExitMinutes);
+}
+
+// "Bahar ho, wapas aao" chetavani: event + admin ko live alert + employee ke phone ko turant khabar
+async function markExitWarned(record, employee, lat, lng, accuracy, minutesOutside, policy) {
+  record.exitWarnedAt = new Date();
+  const left = Math.max(1, policy.halfDayAfterMinutes - minutesOutside);
+  record.events.push(
+    newEvent('EXIT_WARNING', lat, lng, accuracy,
+      `${minutesOutside} min se office radius ke bahar. Chetavani: ${left} min me wapas nahi aaye to HALF DAY lagega`)
+  );
+  await record.save();
+  broadcastAdmin('attendance', { record: record.toObject(), reason: 'EXIT_WARNING' });
+  sendToEmployee(employee.id, 'exit-warning', { minutes: minutesOutside, halfDayAfter: policy.halfDayAfterMinutes, left });
 }
 
 function newEvent(eventType, lat, lng, accuracy, note) {
@@ -176,6 +197,7 @@ async function finishDay(record, employee, lat, lng, accuracy, minutesOutside, o
   record.checkOutLat = lat;
   record.checkOutLng = lng;
   record.outsideSince = undefined;
+  record.exitWarnedAt = undefined;
   const worked = fmtDur(record.workingMinutes || 0);
   if (midShift) {
     record.status = 'HALF_DAY';
@@ -204,6 +226,8 @@ async function processPingInner(employeeId, ping) {
   const lat = Number(ping && ping.latitude);
   const lng = Number(ping && ping.longitude);
   const accuracy = Number(ping && ping.accuracy) || 0;
+  // Employee ne khud "Check-In" button dabaya: kamzor GPS (andar basement) par bhi turant check-in, par admin ke review ke liye flag
+  const manual = Boolean(ping && ping.manual === true);
   if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
     throw httpError(400, 'Latitude/longitude galat hai');
   }
@@ -220,7 +244,7 @@ async function processPingInner(employeeId, ping) {
   // GPS ki galti is se zyada ho to us fix par bharosa nahi (sirf location save hoti hai, attendance nahi badalti).
   // Admin ki policy kam bhi rakhe to 100m tak ke fix chalte hain: office ke andar phone ka GPS aksar 50-90m hota hai,
   // aur neeche slack (galti ka gola) se already sambhal liya jata hai.
-  const maxAcc = Math.max(policy.gpsAccuracyMaxMeters, 100);
+  const maxAcc = manual ? 150 : Math.max(policy.gpsAccuracyMaxMeters, 100);
 
   const office = await getOffice(employee.officeId);
   if (!office) {
@@ -251,7 +275,10 @@ async function processPingInner(employeeId, ping) {
   // GPS ki galti (accuracy) bhi ginte hain: agar "galti ka gola" office ke radius ko chhu raha hai to employee andar maana jata hai.
   // (Office ke andar baithe GPS 20-50m idhar-udhar hota hai; sirf seedhi doori dekhne se baar-baar "bahar" ban jata tha.)
   const slack = Math.min(accuracy, policy.gpsAccuracyMaxMeters);
-  const inside = ipInside || dist - slack <= office.radiusMeters;
+  const strictInside = dist - slack <= office.radiusMeters;
+  // Button se check-in: radius ke upar MANUAL_CHECKIN_EXTRA_METERS (default 100m) ki chhoot aur GPS galti ka bada gola
+  const inside = ipInside || strictInside || (manual && dist - Math.min(accuracy, 150) <= office.radiusMeters + MANUAL_CHECKIN_EXTRA_METERS);
+  const relaxedCheckIn = manual && inside && !strictInside && !ipInside;
   const date = todayIST();
 
   // Aaj ka record (nahi hai to ban jata hai)
@@ -371,6 +398,10 @@ async function processPingInner(employeeId, ping) {
           record.checkInLng = lng;
           record.checkInAccuracy = accuracy;
           record.source = 'AUTO_GEOFENCE';
+          if (relaxedCheckIn) {
+            record.verificationStatus = 'FLAGGED_REVIEW';
+            record.events.push(newEvent('CHECK_IN_RELAXED', lat, lng, accuracy, `Button se check-in: GPS kamzor tha (${dist}m door, galti ${Math.round(accuracy)}m). Admin dekh le`));
+          }
         }
         record.events.push(newEvent('GEOFENCE_ENTER', lat, lng, accuracy, `Field staff ${office.name} me aaye: office me kaam (${dist}m door)${returnedAfter !== null ? `. ${returnedAfter} min field par the (aaj kul ${record.totalOutMinutes} min)` : ''}`));
         if (firstTime) record.events.push(newEvent('CHECK_IN', lat, lng, accuracy, record.isLate ? 'Auto check-in (office): PRESENT, LATE' : 'Auto check-in (office): PRESENT'));
@@ -380,6 +411,7 @@ async function processPingInner(employeeId, ping) {
       record.events.push(newEvent('GEOFENCE_EXIT', lat, lng, accuracy, `Field staff ${office.name} se bahar gaye: field par (ON-DUTY)`));
     }
     record.outsideSince = undefined;
+    record.exitWarnedAt = undefined;
     await record.save();
     return base;
   }
@@ -400,6 +432,10 @@ async function processPingInner(employeeId, ping) {
         record.checkInLng = lng;
         record.checkInAccuracy = accuracy;
         record.source = 'AUTO_GEOFENCE';
+        if (relaxedCheckIn) {
+          record.verificationStatus = 'FLAGGED_REVIEW';
+          record.events.push(newEvent('CHECK_IN_RELAXED', lat, lng, accuracy, `Button se check-in: GPS kamzor tha (${dist}m door, galti ${Math.round(accuracy)}m). Admin dekh le`));
+        }
         const shift = await getShift(record.shiftId || employee.shiftId);
         const start = shift ? parseClock(shift.startTime) : null;
         if (start !== null) record.isLate = minutesNowIST() > start + (shift.gracePeriodMinutes || 0);
@@ -413,6 +449,7 @@ async function processPingInner(employeeId, ping) {
       }
     }
     record.outsideSince = undefined;
+    record.exitWarnedAt = undefined;
     record.outsideAnchorLat = undefined;
     record.outsideAnchorLng = undefined;
   } else if (record.status === 'PRESENT') {
@@ -426,12 +463,14 @@ async function processPingInner(employeeId, ping) {
     const clearlyOutside = reliable && dist - accuracy > office.radiusMeters + EXIT_MARGIN_METERS && record.outsideStreak >= EXIT_MIN_STREAK;
     if (!clearlyOutside) {
       record.outsideSince = undefined; // shak wali reading: countdown nahi
+      record.exitWarnedAt = undefined;
       record.outsideAnchorLat = undefined;
       record.outsideAnchorLng = undefined;
     } else {
       // Pichhli ping ke baad bada gap aa gaya (location band / phone so gaya) to purani "bahar" reading par bharosa nahi
       if (record.outsideSince && prevPingAt && Date.now() - new Date(prevPingAt).getTime() > EXIT_PING_GAP_MS) {
         record.outsideSince = undefined;
+        record.exitWarnedAt = undefined;
       }
       // Bahar ki readings ek hi jagah tiki hon (ya office se aur door ja rahi hon) tabhi countdown chalta hai.
       // Agar pichhli "bahar" reading se bahut idhar-udhar ho rahi hain to ye GPS drift hai: countdown dobara shuru.
@@ -448,6 +487,7 @@ async function processPingInner(employeeId, ping) {
         } else {
           // idhar-udhar uchhal rahi reading (GPS drift): countdown dobara shuru
           record.outsideSince = undefined;
+          record.exitWarnedAt = undefined;
           record.outsideAnchorLat = lat;
           record.outsideAnchorLng = lng;
         }
@@ -463,13 +503,16 @@ async function processPingInner(employeeId, ping) {
           record.exitNoticeAt = new Date();
           record.events.push(
             newEvent('GEOFENCE_EXIT', lat, lng, accuracy,
-              `${office.name} ke radius se bahar (${dist}m door). ${policy.exitGracePeriodMinutes} min me wapas nahi aaye to shift ke beech me HALF DAY lagega`)
+              `${office.name} ke radius se bahar (${dist}m door). ${policy.halfDayAfterMinutes} min me wapas nahi aaye to shift ke beech me HALF DAY lagega`)
           );
         }
       }
       const minutesOutside = (Date.now() - new Date(record.outsideSince).getTime()) / 60000;
+      if (!shiftOver && !record.exitWarnedAt && minutesOutside >= policy.exitWarnMinutes && minutesOutside < policy.halfDayAfterMinutes) {
+        await markExitWarned(record, employee, lat, lng, accuracy, Math.round(minutesOutside), policy);
+      }
       // Shift khatam ho chuki ho to office se nikalte hi check-out (koi waiting nahi, koi penalty nahi)
-      if (shiftOver || minutesOutside >= policy.exitGracePeriodMinutes) {
+      if (shiftOver || minutesOutside >= policy.halfDayAfterMinutes) {
         await finishDay(record, employee, lat, lng, accuracy, Math.round(minutesOutside),
           shiftOver ? { note: `${office.name} se bahar gaye (${dist}m door), ghar ja rahe` } : {});
       }
@@ -528,7 +571,26 @@ async function processWifiPing(employeeId, ip) {
 // (isliye naya location nahi aa raha), unka din grace time ke baad band kar deta hai (HALF DAY / CHECK-OUT).
 async function sweepExpiredExits() {
   const policy = await getPolicy();
-  const cutoff = new Date(Date.now() - policy.exitGracePeriodMinutes * 60000);
+  // Chetavani: bahar hone ke warn-minute poore hue (ping aa rahi hai) par abhi tak chetavani nahi gayi
+  {
+    const warnCutoff = new Date(Date.now() - policy.exitWarnMinutes * 60000);
+    const dueWarn = await AttendanceRecord.find({
+      date: todayIST(),
+      status: 'PRESENT',
+      outsideSince: { $lte: warnCutoff },
+      exitWarnedAt: { $exists: false },
+    });
+    for (const rec of dueWarn) {
+      const lp = rec.lastPingAt ? new Date(rec.lastPingAt).getTime() : 0;
+      if (Date.now() - lp > (Number(process.env.SIGNAL_LOST_MINUTES) || 5) * 60000) continue; // ping band: saboot nahi
+      const emp = await Employee.findOne({ id: rec.employeeId });
+      if (!emp || (await isShiftOver(rec, emp))) continue;
+      const mins = Math.round((Date.now() - new Date(rec.outsideSince).getTime()) / 60000);
+      if (mins >= policy.halfDayAfterMinutes) continue; // ab half day ka waqt hai
+      await markExitWarned(rec, emp, rec.lastLat, rec.lastLng, 0, mins, policy);
+    }
+  }
+  const cutoff = new Date(Date.now() - policy.halfDayAfterMinutes * 60000);
   const stale = await AttendanceRecord.find({
     date: todayIST(),
     status: 'PRESENT',
@@ -555,6 +617,7 @@ async function sweepExpiredExits() {
         continue;
       }
       record.outsideSince = undefined;
+      record.exitWarnedAt = undefined;
       record.outsideStreak = 0;
       record.verificationStatus = 'FLAGGED_REVIEW';
       record.events.push(

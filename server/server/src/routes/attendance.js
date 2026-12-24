@@ -139,7 +139,7 @@ router.put('/:employeeId/today', async (req, res) => {
         if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
           return res.status(400).json({ error: 'Location nahi mili. Phone ki Location (GPS) ON karo.' });
         }
-        const r = await processPing(employeeId, { latitude: lat, longitude: lng, accuracy: Number(b.checkInAccuracy) || 0 });
+        const r = await processPing(employeeId, { latitude: lat, longitude: lng, accuracy: Number(b.checkInAccuracy) || 0, manual: true });
         if (r && r.record && r.record.checkInTime) return res.json(r.record);
         let msg = 'Abhi check-in nahi ho paaya. Thodi der baad try karo.';
         if (r && r.reason === 'HOLIDAY') msg = `Aaj ${(r.holiday && r.holiday.name) || 'holiday'} hai. Holiday par attendance nahi lagti.`;
@@ -236,6 +236,26 @@ router.post('/:employeeId/location-ping', async (req, res) => {
     res.json(await processPing(req.params.employeeId, ping));
   } catch (err) {
     res.status(err.status || 500).json({ error: err.message });
+  }
+});
+
+// POST /api/attendance/:employeeId/call-log -> admin / staff ne employee ko call kiya (portal par "Call kiya" dikhta hai)
+router.post('/:employeeId/call-log', async (req, res) => {
+  try {
+    if (req.auth && req.auth.role === 'employee') return res.status(403).json({ error: 'Ye sirf admin kar sakta hai' });
+    const date = todayIST();
+    const rec = await AttendanceRecord.findOne({ employeeId: req.params.employeeId, date });
+    if (!rec) return res.status(404).json({ error: 'Aaj ka attendance record nahi mila' });
+    const by = req.portal ? `${req.portal.name} (${req.portal.position})` : 'Admin';
+    rec.lastCallAt = new Date();
+    rec.lastCallBy = by;
+    rec.callCount = (rec.callCount || 0) + 1;
+    rec.events.push({ id: `ev_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, timestamp: nowTimeIST(), eventType: 'CALL_LOGGED', note: `${by} ne employee ko call kiya (${rec.callCount} baar)` });
+    await rec.save();
+    broadcastAdmin('attendance', { record: rec.toObject(), reason: 'CALL_LOGGED' });
+    res.json(rec);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
   }
 });
 

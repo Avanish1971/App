@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DEPARTMENTS } from '../../data/departments';
 import { Avatar } from './Avatar';
 import { OutingBadge } from './OutingBadge';
@@ -7,6 +7,7 @@ import { DeactivateEmployeeModal } from './DeactivateEmployeeModal';
 import { DeleteEmployeeModal } from './DeleteEmployeeModal';
 import { ManualAttendanceModal } from './ManualAttendanceModal';
 import { useAccess } from '../../lib/access';
+import { logCallApi } from '../../lib/api';
 import { downloadCSV } from '../../utils/csv';
 import {
   Search,
@@ -70,6 +71,18 @@ export function AttendanceRoster({
   onToggleEmployeeStatus,
   onDeleteEmployee,
 }: AttendanceRosterProps) {
+  // Har 20 second me "Bahar: N min" taaza karo
+  const [nowTick, setNowTick] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNowTick(Date.now()), 20000);
+    return () => clearInterval(t);
+  }, []);
+  const fmtIST = (iso?: string) =>
+    iso ? new Date(iso).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: true, timeZone: 'Asia/Kolkata' }) : '';
+  const callEmployee = (empId: string, phone?: string) => {
+    logCallApi(empId).catch(() => {}); // "Call kiya" portal par dikhe
+    if (phone) window.location.href = `tel:${phone.replace(/\s+/g, '')}`;
+  };
   const isHoliday = Boolean(holiday?.isHoliday);
   // Holiday par jis ka check-in nahi: na Present na Absent, seedha HOLIDAY
   const statusOf = (record?: AttendanceRecord) => (isHoliday && !record?.checkInTime ? 'HOLIDAY' : record?.status || 'SCHEDULED');
@@ -377,6 +390,35 @@ export function AttendanceRoster({
                             </span>
                           )}
                         </div>
+
+                        {/* Office radius se bahar: live timer + call */}
+                        {record?.outsideSince && !record.checkOutTime && ['PRESENT', 'ON_DUTY'].includes(record.status) && emp.workType !== 'FIELD_WORK' && (() => {
+                          const mins = Math.max(0, Math.floor((nowTick - new Date(record.outsideSince).getTime()) / 60000));
+                          const warned = Boolean(record.exitWarnedAt);
+                          return (
+                            <div className="space-y-1">
+                              <div className={`text-[10px] px-1.5 py-0.5 rounded border flex items-center gap-1 font-bold ${warned ? 'text-rose-700 bg-rose-50 border-rose-300 animate-pulse' : 'text-amber-700 bg-amber-50 border-amber-200'}`}>
+                                <MapPin className="w-3 h-3 shrink-0" />
+                                <span>Bahar: {mins} min</span>
+                                {warned && <span>· chetavani gayi</span>}
+                              </div>
+                              {(warned || mins >= 5) && (
+                                <button
+                                  type="button"
+                                  onClick={() => callEmployee(emp.id, emp.phone)}
+                                  className="text-[10px] font-bold text-white bg-gradient-to-r from-rose-500 to-orange-500 px-2 py-0.5 rounded-full shadow flex items-center gap-1"
+                                >
+                                  📞 Call karo
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
+                        {record?.lastCallAt && (
+                          <div className="text-[10px] text-indigo-700 bg-indigo-50 border border-indigo-200 rounded px-1.5 py-0.5" title={record.lastCallBy || ''}>
+                            📞 Call kiya {fmtIST(record.lastCallAt)}{(record.callCount || 0) > 1 ? ` (${record.callCount} baar)` : ''}
+                          </div>
+                        )}
 
                         {/* Check-out: shift poori hui ya beech me gaya */}
                         {record?.checkOutTime && record.shiftCompleted && (

@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { Avatar } from '../admin/Avatar';
 import {
   Employee,
@@ -60,6 +60,8 @@ interface MobileAppSimulatorProps {
   upcomingHolidays?: { id: string; date: string; name: string }[];
   // Employee ki apni shift (admin ne Add Employee me jo chuni)
   shift?: { name: string; startTime: string; endTime: string; isOvernight?: boolean } | null;
+  // Office radius se bahar rehne par chetavani / half day kitne min baad
+  exitPolicy?: { warnMinutes: number; halfDayMinutes: number } | null;
 }
 
 export function MobileAppSimulator({
@@ -78,6 +80,7 @@ export function MobileAppSimulator({
   holiday,
   upcomingHolidays = [],
   shift,
+  exitPolicy,
   onLogout,
 }: MobileAppSimulatorProps) {
   // Ab location asli GPS se aati hai. GPS nahi mila to hasFix = false.
@@ -290,6 +293,62 @@ export function MobileAppSimulator({
     };
   }, []);
 
+  // ===== Chetavani: office radius se bahar / net-location band =====
+  // (Ye tab chalta hai jab app khula ho. Phone lock ho tab awaaz ke liye naya APK chahiye.)
+  const [alertNow, setAlertNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setAlertNow(Date.now()), 10000);
+    return () => clearInterval(t);
+  }, []);
+  const speakAlert = (text: string) => {
+    try {
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'hi-IN';
+      u.rate = 0.95;
+      u.volume = 1;
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(u);
+    } catch { /* awaaz na chale to bhi banner dikhta hai */ }
+    try {
+      navigator.vibrate?.([600, 200, 600, 200, 600]);
+    } catch { /* vibrate nahi */ }
+  };
+  const outsideMin =
+    attendance.outsideSince && !attendance.checkOutTime && attendance.status === 'PRESENT' && employee.workType !== 'FIELD_WORK'
+      ? Math.max(0, Math.floor((alertNow - new Date(attendance.outsideSince).getTime()) / 60000))
+      : null;
+  const warnMin = exitPolicy?.warnMinutes ?? 15;
+  const halfDayMin = exitPolicy?.halfDayMinutes ?? 25;
+  const exitWarned = outsideMin !== null && (Boolean(attendance.exitWarnedAt) || outsideMin >= warnMin);
+  const outsideMinRef = useRef<number | null>(null);
+  outsideMinRef.current = outsideMin;
+  useEffect(() => {
+    if (!exitWarned) return;
+    const say = () =>
+      speakAlert(`Aap ${outsideMinRef.current ?? ''} minute se office radius ke bahar hain. Kripya turant office me aayein, varna half day lag jayega.`);
+    say();
+    const t = setInterval(say, 60000);
+    return () => clearInterval(t);
+  }, [exitWarned]);
+  // Net ya location band (shift ke beech): 2 min baad awaaz, phir har 3 min
+  const trackingBad = locationStatus === 'gpsoff' || locationStatus === 'denied' || locationStatus === 'unavailable';
+  const offSinceRef = useRef<number | null>(null);
+  const lastSpokeRef = useRef(0);
+  useEffect(() => {
+    const onShift = attendance.checkInTime && !attendance.checkOutTime && ['PRESENT', 'ON_DUTY', 'ON_BREAK'].includes(attendance.status);
+    const bad = Boolean(onShift) && (trackingBad || !navigator.onLine);
+    if (!bad) {
+      offSinceRef.current = null;
+      return;
+    }
+    if (offSinceRef.current === null) offSinceRef.current = alertNow;
+    const downFor = alertNow - offSinceRef.current;
+    if (downFor >= 120000 && alertNow - lastSpokeRef.current >= 180000) {
+      lastSpokeRef.current = alertNow;
+      speakAlert(!navigator.onLine ? 'Aapka internet band hai. Kripya internet chalu karein.' : 'Aapki location band hai. Kripya location chalu karein.');
+    }
+  }, [alertNow, trackingBad, attendance.status, attendance.checkInTime, attendance.checkOutTime]);
+
   const navTabs = ([
     { id: 'attendance', label: 'Attendance', Icon: Clock, idle: 'text-slate-500', show: true },
     { id: 'expense', label: 'Expense', Icon: Wallet, idle: 'text-emerald-600', show: isFieldWork },
@@ -410,6 +469,25 @@ export function MobileAppSimulator({
         </div>
 
         <div className="px-4 -mt-9 space-y-4 relative">
+          {outsideMin !== null && (
+            <div
+              className={`rounded-[22px] border p-4 text-center shadow-lg ${
+                exitWarned ? 'bg-gradient-to-br from-rose-500 to-red-600 border-rose-300 text-white animate-pulse' : 'bg-amber-50 border-amber-300 text-amber-900'
+              }`}
+            >
+              <div className="text-2xl">{exitWarned ? '📞' : '⚠️'}</div>
+              <div className="font-extrabold text-[15px] mt-1">
+                {exitWarned ? 'Turant office aao!' : 'Aap office radius se bahar ho'}
+              </div>
+              <div className={`text-sm mt-1 ${exitWarned ? 'text-rose-50' : 'text-amber-800'}`}>
+                <strong>{outsideMin} min</strong> se bahar.{' '}
+                {exitWarned
+                  ? `${Math.max(1, halfDayMin - outsideMin)} min me office me nahi aaye to HALF DAY lagega.`
+                  : `${Math.max(1, warnMin - outsideMin)} min me wapas nahi aaye to chetavani jayegi.`}
+              </div>
+            </div>
+          )}
+
           {isHoliday ? (
             <div className={`${cardCls} overflow-hidden`}>
               <div className="relative text-center text-white px-5 py-6 bg-gradient-to-br from-pink-500 via-rose-500 to-amber-400">

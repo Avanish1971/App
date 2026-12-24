@@ -7,6 +7,7 @@ const { ensureDefaultShifts } = require('../utils/defaultShifts');
 const { sign, safeEqual } = require('../utils/token');
 const { hashPassword, verifyPassword, isHashed } = require('../utils/password');
 const { isBlocked, recordFail, clearFails, hit } = require('../utils/rateLimit');
+const { seal } = require('../utils/passwordVault');
 const { runWithTenant, runUnscoped } = require('../utils/tenant');
 
 const ADMIN_TTL = 12 * 60 * 60; // 12 ghante
@@ -176,7 +177,7 @@ router.post('/employee-login', async (req, res) => {
         valid = safeEqual(password, emp.password);
         if (valid) {
           const newHash = await hashPassword(password);
-          await runWithTenant(emp.companyId, async () => { await Employee.updateOne({ id: emp.id }, { $set: { password: newHash } }); });
+          await runWithTenant(emp.companyId, async () => { await Employee.updateOne({ id: emp.id }, { $set: { password: newHash, passwordEnc: seal(password) } }); });
         }
       }
     } else {

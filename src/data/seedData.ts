@@ -403,7 +403,8 @@ export const INITIAL_EMPLOYEES: Employee[] = [
 export const INITIAL_POLICY: AttendancePolicy = {
   geofenceRadiusMeters: 100,
   gpsAccuracyMaxMeters: 50,
-  exitGracePeriodMinutes: 10,
+  exitGracePeriodMinutes: 25,
+  exitWarnMinutes: 15,
   gracePeriodForLateMinutes: 15,
   lateMarkThresholdMinutes: 30,
   halfDayThresholdHours: 4.5,

@@ -6,6 +6,7 @@ const AttendancePolicySchema = new mongoose.Schema({
   geofenceRadiusMeters: Number,
   gpsAccuracyMaxMeters: Number,
   exitGracePeriodMinutes: Number,
+  exitWarnMinutes: Number, // office radius se itne min bahar ho to chetavani (phone par alarm + admin call). Half day isse baad (kam se kam +5 min)
   gracePeriodForLateMinutes: Number,
   lateMarkThresholdMinutes: Number,
   halfDayThresholdHours: Number,
